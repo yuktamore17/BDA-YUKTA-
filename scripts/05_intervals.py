@@ -44,6 +44,10 @@ def main(h):
         q0 = static_offsets(score[ca], reg[ca], ALPHA)
         record(f"Static, {tag}", q0[reg[te]])
         record(f"Adaptive, {tag}", adaptive_offsets(score[te], reg[te], clock[te], h, q0, ALPHA, lr), lr)
+    # raw bands of the 2019 blocks, for the comparison with published methods (script 16)
+    old = np.r_[ga, ca]
+    meta.iloc[old].assign(y=y[old], aqi=now[old], lo=lo[old], hi=hi[old], part=np.repeat(["gate", "calib"], [len(ga), len(ca)])
+                          ).to_parquet(f"data/raw_band_h{h}.parquet")
     r = pd.DataFrame(rows)
     r.to_csv(f"results/interval_h{h}.csv", index=False)
     num = out.select_dtypes("float64").columns

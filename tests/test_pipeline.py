@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from aqi.config import HORIZONS, POLLUTANTS, TEST_START, TRAIN_END
-from aqi.conformal import adaptive_offsets, conformal_quantile, hour_index
+from aqi.conformal import adaptive_offsets, conformal_quantile, hour_index, published_offsets
 from aqi.features import add_calendar, bucketize, build_features, feature_columns
 from aqi.gate import global_weights
 from aqi.index import cpcb_aqi
@@ -162,3 +162,17 @@ def test_co_units_are_reconciled():
     r = pd.DataFrame({"location_id": 1, "Datetime": [t, t + pd.Timedelta("1h")], "parameter": "co",
                       "units": ["ppb", "µg/m³"], "value": [0.8, 800.0]})
     assert clean(r)["CO"].tolist() == [0.8, 0.8]
+
+
+@pytest.mark.parametrize("method,rate", [("aci", .01), ("pi", .01)])
+def test_published_rules_reach_target_and_respect_the_delay(method, rate):
+    rng = np.random.default_rng(3)
+    hour = np.repeat(np.arange(3000), 5)
+    s = rng.normal(0, 10, len(hour)) + 8 * (hour > 1000)                  # a shift the margin must follow
+    g = np.zeros(len(hour), int)
+    calib = [rng.normal(0, 10, 4000)]
+    q = published_offsets(s, g, hour, 24, calib, .1, rate, method)
+    assert abs((s[hour > 1500] <= q[hour > 1500]).mean() - .9) < .02
+    s2 = s.copy()
+    s2[hour >= 500] = 1e3                                                  # outcomes known only from hour 524
+    assert np.array_equal(q[hour < 524], published_offsets(s2, g, hour, 24, calib, .1, rate, method)[hour < 524])

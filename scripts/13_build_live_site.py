@@ -64,16 +64,17 @@ if __name__ == "__main__":
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.rcParams["font.size"] = 8
     q = pt.pivot(index="horizon", columns="model", values="MAE")
     skill = 100 * (1 - q.div(q["Persistence"], axis=0))
-    fig, ax = plt.subplots(figsize=(7.5, 3.3))
-    names = {"Frozen 2015-18": "Trained on 2015–2018 only", "Retrained 2025-26": "Trained on 2025–2026", "Hybrid (full)": "2025–2026 hybrid with weather and upwind air"}
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
+    names = {"Frozen 2015-18": "Trained on 2015–2018 only", "Retrained 2025-26": "Trained on 2025–2026", "Hybrid (full)": "2025–2026 hybrid, all inputs"}
     for k, ((m, label), c) in enumerate(zip(names.items(), ("#8c8c8c", "#2a78d6", "#8a1c3a"))):
         b = ax.bar(np.arange(4) + (k - 1) * .27, skill[m], .25, label=label, color=c)
-        ax.bar_label(b, fmt="%.0f%%", fontsize=8, padding=2)
+        ax.bar_label(b, fmt="%.0f%%", fontsize=6.5, padding=2)
     ax.set_xticks(range(4), [f"{h} h" for h in skill.index])
-    ax.set(ylabel="Lower error than persistence (%)", ylim=(0, skill[list(names)].max().max() * 1.35))
+    ax.set(ylabel="MAE reduction vs persistence (%)", ylim=(0, skill[list(names)].max().max() * 1.35))
     ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False, fontsize=8, loc="upper right")
+    ax.legend(frameon=False, fontsize=6.5, loc="upper right")
     fig.tight_layout()
-    fig.savefig("results/figures/then_and_now.png", dpi=200)
+    fig.savefig("results/figures/then_and_now.png", dpi=400)

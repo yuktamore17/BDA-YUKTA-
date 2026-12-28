@@ -14,12 +14,12 @@ from aqi.metrics import block_bootstrap_diff, interval_scores, scores
 
 R, F = Path("results"), Path("results/figures")
 BLUE, ORANGE, AQUA, GREY, INK, SOFT = "#257de0", "#f47230", "#00b894", "#a3a3a3", "#191919", "#666666"
-plt.rcParams.update({"font.size": 10, "font.family": "DejaVu Sans", "axes.spines.top": False,
+plt.rcParams.update({"font.size": 8, "font.family": "DejaVu Sans", "axes.spines.top": False,
                      "axes.spines.right": False, "axes.edgecolor": "#c8c8c8", "axes.grid": True,
                      "grid.color": "#ececec", "axes.axisbelow": True, "text.color": INK,
                      "axes.labelcolor": SOFT, "xtick.color": SOFT, "ytick.color": SOFT,
-                     "axes.titlesize": 11, "axes.titleweight": "bold", "axes.titlelocation": "left",
-                     "legend.frameon": False, "savefig.dpi": 200, "savefig.bbox": "tight"})
+                     "axes.titlesize": 8.5, "axes.titleweight": "bold", "axes.titlelocation": "left",
+                     "legend.frameon": False, "savefig.dpi": 400, "savefig.bbox": "tight"})
 MODELS = ["LightGBM", "Wide & Deep", "Equal average", "Global weight", "Regime gate"]
 
 
@@ -94,22 +94,22 @@ def fig_leakage():
     d = pd.read_csv(R / "leakage_audit.csv")
     look = d[d.model.str.startswith("Bucket")].R2.iloc[0]
     d = d[d.model == "Hybrid"].set_index(["bucket_input", "split"]).R2
-    lab = ["Original setup\n(AQI bucket as input, random split)", "Bucket removed", "Bucket removed,\ntested on later dates",
-           "Bucket removed,\ntested on new stations"]
-    fig, ax = plt.subplots(figsize=(7.2, 3))
+    lab = ["Original setup\n(category as input)", "Category removed", "Category removed,\nlater dates",
+           "Category removed,\nnew stations"]
+    fig, ax = plt.subplots(figsize=(3.5, 2.2))
     v = np.array([d[(True, "random")], d[(False, "random")], d[(False, "chronological")], d[(False, "station")]])
     ax.barh(lab[::-1], v[::-1], color=[BLUE] * 3 + [ORANGE], height=.55)
     for i, x in enumerate(v[::-1]):
-        ax.text(x + .01, i, f"{x:.2f}", va="center")
+        ax.text(x - .02, i, f"{x:.2f}", va="center", ha="right", color="white", fontweight="bold")
     ax.axvline(look, color=INK, lw=1, ls="--")
-    ax.text(look - .01, -.62, f"bucket lookup table, no sensors: {look:.2f}", ha="right", va="center", fontsize=9)
+    ax.text(look - .01, -.62, f"category lookup table: {look:.2f}", ha="right", va="center", fontsize=7)
     ax.set(xlim=(0, 1.05), xlabel="R² of the original hybrid model", ylim=(-.85, 3.5))
     ax.grid(axis="y", visible=False)
     save("leakage_audit.png")
 
 
 def fig_skill(t):
-    fig, ax = plt.subplots(figsize=(7.2, 3.4))
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
     s = t["skill_vs_persistence"].unstack("model") * 100
     style = {"Equal average": BLUE, "LightGBM": ORANGE, "GRU (24 h window)": GREY}
     w = .26
@@ -117,27 +117,27 @@ def fig_skill(t):
         x = np.arange(4) + (j - 1) * (w + .02)
         ax.bar(x, s[m], w, color=c, label={"Equal average": "Hybrid (equal average)"}.get(m, m))
         for a, b in zip(x, s[m]):
-            ax.text(a, b + .5, f"{b:.0f}", ha="center", fontsize=8.5)
+            ax.text(a, b + .5, f"{b:.0f}", ha="center", fontsize=7)
     ax.set_xticks(range(4), [f"{h} h ahead" for h in HORIZONS])
     ax.set_ylabel("MAE reduction vs persistence (%)")
     ax.grid(axis="x", visible=False)
     ax.set_ylim(0, s[list(style)].max().max() * 1.22)
-    ax.legend(ncol=3, loc="upper left")
+    ax.legend(loc="upper right", fontsize=7)
     save("skill_by_horizon.png")
 
 
 def fig_coverage(t, h=24):
-    fig, ax = plt.subplots(1, 2, figsize=(9.4, 3.4), sharey=True)
+    fig, ax = plt.subplots(2, 1, figsize=(3.5, 4), sharey=True)
     d = t[(t.horizon == h)]
     names = {"Static, pooled": ORANGE, "Adaptive, regime": BLUE}
     for a, kind, order in ((ax[0], "category", BUCKETS), (ax[1], "month", sorted(d[(d.by == "month")].value.unique())[:12])):
         for k, c in names.items():
             v = d[(d.by == kind) & (d.method == k)].set_index("value").coverage.reindex(order) * 100
-            a.plot(range(len(order)), v, "o-", color=c, lw=2, ms=6, mec="white", mew=1.2, label=k)
+            a.plot(range(len(order)), v, "o-", color=c, lw=1.5, ms=4.5, mec="white", mew=.8, label={"Static, pooled": "One fixed margin", "Adaptive, regime": "Adaptive, per category"}[k])
         a.axhline(90, color=INK, lw=1, ls="--")
-        a.set_xticks(range(len(order)), [o.replace("Satisfactory", "Satisf.") if kind == "category" else pd.Timestamp(o).strftime("%b\n%y") for o in order], fontsize=8.5)
-    ax[0].set(title="By AQI category at forecast time", ylabel="Actual coverage (%), target 90")
-    ax[1].set_title("By month of the test year")
+        a.set_xticks(range(len(order)), [o.replace("Satisfactory", "Satisf.") if kind == "category" else pd.Timestamp(o).strftime("%b\n%y") for o in order], fontsize=7)
+    ax[0].set(title="By AQI category at forecast time", ylabel="Coverage (%), target 90")
+    ax[1].set(title="By month of the test year", ylabel="Coverage (%), target 90")
     ax[0].legend(loc="lower left")
     save("interval_coverage.png")
 
@@ -147,27 +147,30 @@ def fig_example(P, I, h=24):
     s = "DL019" if (p.StationId == "DL019").any() else p.StationId.iloc[0]
     q = p[p.StationId == s].assign(t=lambda x: x.Datetime + pd.Timedelta(hours=h)).set_index("t")
     q = q["2019-10-15":"2019-12-05"].asfreq("h")
-    fig, ax = plt.subplots(figsize=(9.4, 3.2))
+    fig, ax = plt.subplots(figsize=(3.5, 2.4))
     ax.fill_between(q.index, q["lo|Adaptive, regime"], q["hi|Adaptive, regime"], color=BLUE, alpha=.18, lw=0, label="90 % interval")
-    ax.plot(q.index, q["Equal average"], color=BLUE, lw=1.8, label="Hybrid forecast made 24 h earlier")
-    ax.plot(q.index, q.y, color=INK, lw=1.3, label="Observed AQI")
+    ax.plot(q.index, q["Equal average"], color=BLUE, lw=1.2, label="Hybrid forecast made 24 h earlier")
+    ax.plot(q.index, q.y, color=INK, lw=.9, label="Observed AQI")
     ax.set(ylabel="AQI", title=f"Station {s}, autumn 2019 pollution episode")
     ax.set_ylim(0, None)
-    ax.legend(ncol=3, loc="upper left", fontsize=9)
-    ax.set_ylim(0, ax.get_ylim()[1] * 1.12)
+    ax.legend(loc="upper left", fontsize=7)
+    ax.xaxis.set_major_locator(matplotlib.dates.DayLocator(interval=14))
+    ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%d %b"))
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.35)
     save("episode_example.png")
 
 
 def fig_importance():
     s = pd.concat({h: pd.read_csv(R / f"shap_h{h}.csv", index_col=0).iloc[:, 0] for h in (1, 24, 72)}, axis=1)
     s = s / s.sum() * 100
-    fig, ax = plt.subplots(1, 3, figsize=(9.6, 3.4))
+    fig, ax = plt.subplots(3, 1, figsize=(3.5, 4.6), sharex=True)
     for a, h in zip(ax, s):
-        v = s[h].nlargest(8)[::-1]
+        v = s[h].nlargest(6)[::-1]
         a.barh(v.index, v, color=BLUE, height=.6)
-        a.set(title=f"{h} h ahead", xlabel="Share of |SHAP| (%)")
+        a.set(title=f"{h} h ahead")
         a.grid(axis="y", visible=False)
-        a.tick_params(axis="y", labelsize=8.5)
+        a.tick_params(axis="y", labelsize=7)
+    ax[-1].set_xlabel("Share of |SHAP| (%)")
     save("shap_importance.png")
 
 
