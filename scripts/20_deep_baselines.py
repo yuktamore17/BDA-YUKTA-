@@ -1,6 +1,6 @@
 """Patch transformer, with and without attention between nearby stations.
 
-One sample is one forecast hour with every station: 168 h of history per station, cut into 12 h patches.
+One sample is one forecast hour with every station: 168 h of history per station, cut into 24 h patches.
 Both networks predict the change from the current AQI (absolute error) and P(AQI > 300) for 24 and 72 h.
 
     python scripts/20_deep_baselines.py --period 2026 --graph --seed 0
@@ -21,7 +21,7 @@ from aqi.recent import geometry, recent_masks
 from aqi.severe import LIMIT
 from aqi.splits import split_masks
 
-HIST, PATCH, D, H = 168, 12, 64, (24, 72)
+HIST, PATCH, D, H = 168, 24, 64, (24, 72)
 RADIUS_KM = 300
 VARS = {2019: ["aqi", "PM2.5", "PM10", "NO2", "O3", "CO"],
         2026: ["aqi", "PM2.5", "PM10", "NO2", "O3", "CO", "wind_from_e", "wind_from_n", "temp", "rh"]}
@@ -171,8 +171,8 @@ if __name__ == "__main__":
     ap.add_argument("--period", type=int, choices=(2019, 2026), required=True)
     ap.add_argument("--graph", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--epochs", type=int, default=25)
-    ap.add_argument("--per-epoch", type=int, default=3000)
+    ap.add_argument("--epochs", type=int, default=20)
+    ap.add_argument("--per-epoch", type=int, default=1200)
     ap.add_argument("--batch", type=int, default=8)
     a = ap.parse_args()
     main(a.period, a.graph, a.seed, a.epochs, a.per_epoch, a.batch)
