@@ -92,12 +92,12 @@ def main(period, h):
     for name, cols in names.items():
         miss = d.loc[te, cols].isna().to_numpy().mean()
         assert miss == 0, (name, miss)
-        for how in ("spring map", "rolling map"):
+        for how in ("fixed map", "rolling map"):
             r, q, pr = [], [], []
             for c in cols:
                 s = d[c].to_numpy(float)
                 ok = np.isfinite(s)
-                p = calibrate(s[ok & ~te], event[ok & ~te]).predict(s[te]) if how == "spring map" else rolling(s[ok], event[ok], t[ok], part[ok], h)[te[ok]]
+                p = calibrate(s[ok & ~te], event[ok & ~te]).predict(s[te]) if how == "fixed map" else rolling(s[ok], event[ok], t[ok], part[ok], h)[te[ok]]
                 r.append(event_scores(s[te], p, et, low, budget))
                 q.append((p - et) ** 2)
                 pr.append(p)
@@ -107,7 +107,7 @@ def main(period, h):
     R = pd.DataFrame(rows).set_index(["model", "map"])
     for k in sq:
         R.loc[k, ["diff", "low95", "high95"]] = week_bootstrap(days, sq[k] - sq[REF, k[1]])
-        R.loc[k, ["roll", "roll_low95", "roll_high95"]] = week_bootstrap(days, sq[k] - sq[k[0], "spring map"])
+        R.loc[k, ["roll", "roll_low95", "roll_high95"]] = week_bootstrap(days, sq[k] - sq[k[0], "fixed map"])
     R.reset_index().assign(period=period, horizon=h, budget=budget).to_csv(f"results/severe_followup_{period}_h{h}.csv", index=False)
     print(period, h, "\n", R[["seeds", "brier", "diff", "low95", "high95", "roll", "roll_low95", "roll_high95", "ap", "ap_low", "detected_at_budget", "mean_prob", "event_rate"] + (["MAE"] if "MAE" in R else [])].round(4).to_string())
 
