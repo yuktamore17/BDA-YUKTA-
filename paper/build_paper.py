@@ -79,7 +79,7 @@ look = lk.loc["Bucket lookup table (no sensors)"].iloc[0]
 chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2f}".replace("-", "−")
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
-ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI"]
+ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV"]
 COL = 3.5                                         # IEEE column width in inches
 d = docx.Document()
 st = d.styles["Normal"]
@@ -312,18 +312,32 @@ para("For 2025–2026 we also use archived weather forecasts from the Global For
 pubc, unt, eff = ck["published"], ck["units"], ck["effect"]
 figure("stations.png", "Figure 0: Stations of the 2026 test, coloured by the share of hours with AQI above 300, and share of missing pollutant readings in hours that have a valid AQI.")
 para(f"Computed AQI. The OpenAQ archive[39] holds concentrations but no AQI, so we compute it by the official rule[40]: 24 h means with at least 16 values, 8 h means with at least 6 for CO and O₃, linear interpolation between the official breakpoints without rounding, at least three pollutants including PM2.5 or PM10, and a cap of 500. "
-     f"We check it on {fc['hours'] / 1e6:.1f} million hours of the older file, where a published AQI exists.")
-q5 = pubc["capped at 500"]
-table("Table 0: Agreement of the computed with the published AQI, 2015–2020. Published values are capped at 500 for the first five rows. Limits of agreement are the mean difference plus or minus 1.96 standard deviations.",
-      ["Measure", "Value"], [["Mean absolute difference", f"{q5['MAE']:.1f}"], ["Root mean square difference", f"{q5['RMSE']:.1f}"], ["Mean difference (computed − published)", neg(f"{q5['bias']:.1f}")],
-      ["Limits of agreement", neg(f"{q5['limits_low']:.0f} to {q5['limits_high']:.0f}")], ["Within 10 points", pc(q5["within_10"])], ["Same category (Cohen's κ)", f"{pc(pubc['category']['agree'])} ({pubc['category']['kappa']:.2f})"],
-      ["Published above 300, also computed so", pc(pubc["above 300"]["sensitivity"], 1)], ["Computed above 300, also published so", pc(pubc["above 300"]["precision"], 1)],
-      ["Published above 400, also computed so", pc(pubc["above 400"]["sensitivity"], 1)], ["Computed above 400, also published so", pc(pubc["above 400"]["precision"], 1)]], [2.5, 1.2])
-para(f"Agreement is close at the limits that matter here, but the limits of agreement are wide. The cause is known: the published values match a rule that uses 8 h maxima for CO and O₃ and applies the NO₂ table to NOx. With both changes the mean absolute difference falls from {fv['official']:.1f} to {fv['both']:.1f} points. "
-     "We keep the official definition in both periods. No published AQI was available to us for 2025–2026, so this check does not cover the recent period.")
-para(f"Gas units. Until December 2026 the archive labelled NO, NO₂ and SO₂ as ppb, then as µg/m³. We test the labels with an identity: NOx in ppb must equal NO + NO₂ when both are in ppb, but NO/1.23 + NO₂/1.88 when they are in µg/m³. Over {unt['hours'] / 1e6:.1f} million hours, the µg/m³ form fits {unt['before']['mass']} of {unt['stations']} stations before the change of label and "
-     f"{unt['after']['mass']} after it, so the older label was wrong there. At {unt['before']['sum']} stations NOx equals the plain sum, and at {unt['before']['unclear']} neither form fits, so their units stay unresolved. We treat all values as µg/m³. The effect on this study is small: if every unconfirmed station were in ppb, its hours above 300 "
-     f"would change from {eff['above 300 as is']:,} to {eff['above 300 if ppb']:,}, because particles alone put the AQI above 300 in {pc(eff['above 300: set by particles'], 1)} of cases.")
+     f"We check it against the values that CPCB published for the same station and hour: {fc['hours'] / 1e6:.1f} million hours in the older file, and {ck['recent']['capped at 500']['hours'] / 1e6:.1f} million hours at {ck['recent']['stations']} stations for 2025–2026, taken from a public copy of CPCB's own archive[56].")
+q5, q6, dfi = pubc["capped at 500"], ck["recent"], ck["definitions"]["index"]
+PUB = (pubc, q6, dfi)
+table("Table 0: Agreement of the computed with the published hourly AQI. The first two columns follow the written rule; the last averages hourly sub-indices instead. Published values are capped at 500. Limits of agreement are the mean difference plus or minus 1.96 standard deviations. κ is Cohen's.",
+      ["Measure", "2015–2020", "2025–2026", "2025–2026, hourly sub-indices"],
+      [[n, *[f(a) for a in PUB]] for n, f in (
+          ("Mean absolute difference", lambda a: f"{a['capped at 500']['MAE']:.1f}"), ("Root mean square difference", lambda a: f"{a['capped at 500']['RMSE']:.1f}"),
+          ("Mean difference (computed − published)", lambda a: neg(f"{a['capped at 500']['bias']:+.1f}")), ("Limits of agreement", lambda a: neg(f"{a['capped at 500']['limits_low']:.0f} to {a['capped at 500']['limits_high']:.0f}")),
+          ("Same category", lambda a: pc(a["category"]["agree"])), ("κ", lambda a: f"{a['category']['kappa']:.2f}"),
+          ("Published above 300, computed too", lambda a: pc(a["above 300"]["sensitivity"])), ("Computed above 300, published too", lambda a: pc(a["above 300"]["precision"])),
+          ("Published above 400, computed too", lambda a: pc(a["above 400"]["sensitivity"])), ("Computed above 400, published too", lambda a: pc(a["above 400"]["precision"])))], [1.7, .8, .8, 1.1])
+figure("bland_altman.png", "Figure 0: Difference between computed and published AQI against their mean. Solid line: mean difference; dashed lines: limits of agreement. Darker cells hold more hours.")
+para(f"The check found a difference in definition. In 2025–2026 the published hourly value is reproduced closely (mean absolute difference {dfi['capped at 500']['MAE']:.1f}, same category in {pc(dfi['category']['agree'])} of hours) if each hour is first turned into a sub-index and the sub-indices are averaged. The written rule averages the concentrations first. The two agree when air is steady and differ when it varies within the day, "
+     f"because the PM2.5 scale is steep between 90 and 120 µg/m³ and flat above 130. The written rule therefore gives {q6['above 300']['computed'] / q6['above 300']['published'] - 1:.0%} more hours above 300 than CPCB published. In the older file most of the smaller difference comes from 8 h maxima for CO and O₃ and from the NO₂ table applied to NOx ({fv['official']:.1f} falls to {fv['both']:.1f} points with both changes).")
+para("We keep the written rule as the main outcome, because the plans of all tests were fixed with it, and score the main comparisons again with the published AQI as the outcome (Section 5.F). “Above 300” always joins Very Poor and Severe; results for the Severe category alone, above 400, are labelled as such.")
+ut = pd.read_csv(R / "unit_table.csv")
+old_u = ut[ut.label != "µg/m³"].set_index("pollutant")
+one = ut[ut.label == "µg/m³"].set_index("pollutant")
+urow = lambda v: old_u.loc[v] if v in old_u.index else one.loc[v]
+table("Table 0: Units. OpenAQ values divided by the values in CPCB's archive for the same station and hour, 2025–2026. Brackets hold the 5th to 95th percentile of station medians.",
+      ["Pollutant", "CPCB unit", "OpenAQ label", "Ratio of values", "Treatment"],
+      [[{"PM2.5": "PM2.5", "NO2": "NO₂", "SO2": "SO₂", "O3": "O₃"}.get(v, v), urow(v)["CPCB unit"], {"ppb": "ppb, later µg/m³"}.get(urow(v).label, urow(v).label), f"{urow(v)['median ratio']:.2f} ({urow(v)['station p5']:.2f}–{urow(v)['station p95']:.2f})",
+        "None; label wrong" if v in ("NO", "NO2", "SO2") else "÷1000 after the change" if v == "CO" else "None"] for v in ("PM2.5", "PM10", "NO", "NO2", "SO2", "O3", "CO")], [.7, .75, 1.1, 1.2, 1.2])
+para(f"Units. The archive labelled NO, NO₂, SO₂ and CO as ppb until December 2026. Its numbers equal those in CPCB's archive, which gives them in µg/m³ (CO in mg/m³), so the ppb label was wrong and no conversion is needed. The identity between NOx, NO and NO₂ holds in these units at only {unt['before']['mass']} of {unt['stations']} stations; at the others CPCB's own values are not consistent with each other. "
+     f"This matters little here, because particles alone put the AQI above 300 in {pc(eff['above 300: set by particles'], 1)} of cases.")
+para(f"Independent holdout. The same public copy of CPCB's archive[56] covers July 2020 to December 2024, years that no part of this project had used. We use {{HN}} forecasts at {{HS}} stations, one every three hours, with the seven pollutants, their history and the calendar as inputs. The archive is labelled as UTC, but its hours match ours only as Indian time at the start of the hour, so we move each reading to the end of its hour.")
 
 h1("4. Method")
 figure("framework.png", "Figure 0: The framework. Everything above the check must be known at the forecast time t. Outcomes return only after h hours.")
@@ -725,6 +739,7 @@ REFS = {
     53: "D. S. Richardson, “Skill and relative economic value of the ECMWF ensemble prediction system,” *Q. J. R. Meteorol. Soc.*, vol. 126, no. 563, pp. 649–667, 2000.",
     54: "T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in *Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining*, 2016, pp. 785–794.",
     55: "L. Prokhorenkova *et al.*, “CatBoost: Unbiased boosting with categorical features,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 31, 2018.",
+    56: "Vonter, “india-cpcb-aqi: Hourly air quality data of the Central Pollution Control Board, India,” GitHub, Open Database License. [Online]. Available: https://github.com/Vonter/india-cpcb-aqi. Accessed: Dec. 28, 2026.",
     46: "National Oceanic and Atmospheric Administration, “NOAA Global Forecast System (GFS).” [Online]. Available: https://registry.opendata.aws/noaa-gfs-bdp-pds/. Accessed: Dec. 28, 2026.",
 }
 order = []

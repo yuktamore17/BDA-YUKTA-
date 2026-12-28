@@ -106,6 +106,12 @@ def score():
             if not n.startswith("point"):
                 r[n, "own"] = sig(s[te])
             r[n, "weekly"] = rolling(s, e, t, part, H)[te]
+        # against the published AQI an operator would also refit the map on published outcomes
+        pub = np.isfinite(d["y_pub"].to_numpy(float))
+        for n in ("A", "C", "D", "frozen", "pointA"):
+            v = np.full(len(d), np.nan)
+            v[pub] = rolling(d[n].to_numpy(float)[pub], (d["y_pub"].to_numpy(float)[pub] > 300).astype(float), t[pub], part[pub], H)
+            r[n, "weekly, published"] = v[te]
         for n in ("A400", "C400"):
             r[n, "own"] = sig(d[n].to_numpy(float)[te])
         P.append(pd.DataFrame(r))
@@ -120,8 +126,12 @@ def score():
         ok = np.isfinite(M[col].to_numpy(float))
         for lim in (300, 400):
             e = (M[col].to_numpy(float) > lim).astype(float)
-            sq = {c: (P[c].to_numpy() - e) ** 2 for c in P if (c[0].endswith("400")) == (lim == 400)}
-            comps = {("C", "own"): ("A", "own"), ("frozen", "own"): ("pointA", "weekly"), ("B", "own"): ("A", "own"), ("D", "own"): ("A", "own"), ("A", "weekly"): ("A", "own"), ("C400", "own"): ("A400", "own")}
+            sq = {c: (P[c].to_numpy() - e) ** 2 for c in P if (c[0].endswith("400")) == (lim == 400) and (truth == "published AQI" or c[1] != "weekly, published")}
+            comps = {("C", "own"): ("A", "own"), ("frozen", "own"): ("pointA", "weekly"), ("B", "own"): ("A", "own"), ("D", "own"): ("A", "own"), ("A", "weekly"): ("A", "own"), ("frozen", "weekly, published"): ("pointA", "weekly, published"), ("C400", "own"): ("A400", "own")}
+            if truth == "published AQI" and lim == 300:                                  # second hypothesis with maps refitted on published outcomes
+                sq["frozen", "own, against refitted"] = sq["frozen", "own"]
+                P["frozen", "own, against refitted"] = P["frozen", "own"]
+                comps["frozen", "own, against refitted"] = ("pointA", "weekly, published")
             for c in sq:
                 i = np.flatnonzero(ok)
                 r = {"truth": truth, "limit": lim, "model": c[0], "map": c[1], "hours": len(i), "event_rate": e[i].mean(), "mean_prob": P[c].to_numpy()[i].mean(), "brier": sq[c][i].mean(), "ece": ece(P[c].to_numpy()[i], e[i]), **murphy(P[c].to_numpy()[i], e[i])}

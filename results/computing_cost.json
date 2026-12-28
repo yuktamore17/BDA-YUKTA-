@@ -1,0 +1,11 @@
+{
+ "training rows": 833827,
+ "train classifier (s)": 29.07045340538025,
+ "train point model (s)": 45.46356010437012,
+ "model files (MB)": 3.015419,
+ "stations": 215,
+ "features for one issue hour (s)": 0.9777011871337891,
+ "both predictions for one issue hour (s)": 0.008129358291625977,
+ "peak memory of this run (GB)": 1.447004,
+ "threads": 1
+}
