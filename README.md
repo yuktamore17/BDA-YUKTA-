@@ -2,7 +2,7 @@
 
 Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on 215 stations with data up to 24 December 2026. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
-- **Paper:** [`paper/Leakage_Free_AQI_Forecasting.docx`](paper/Leakage_Free_AQI_Forecasting.docx)
+- **Paper (IEEE format):** [PDF](paper/Leakage_Free_AQI_Forecasting.pdf) · [Word](paper/Leakage_Free_AQI_Forecasting.docx)
 - **Interactive website:** [`docs/`](docs/) (see [Website](#website))
 
 ![24-hour forecasts during a Delhi pollution episode](results/figures/episode_example.png)
@@ -23,7 +23,7 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 
 1. **Leakage audit** that measures the effect of each shortcut.
 2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
-3. **Delay-aware, regime-adaptive prediction ranges.** Each AQI category has its own margin, which updates online using only outcomes that have already arrived ([`aqi/conformal.py`](aqi/conformal.py)).
+3. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
 4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
 5. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
 6. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
@@ -46,11 +46,17 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 | Method | Worst gap, 24 h | Worst gap, 72 h |
 |---|---|---|
 | One fixed margin | 10.0 | 22.6 |
-| **Regime-adaptive (proposed)** | **1.6** | **3.3** |
+| Adaptive conformal inference, one margin | 11.7 | 22.8 |
+| Conformal PID, one margin | 11.5 | 22.7 |
+| Adaptive conformal inference, margin per category | 2.0 | 4.7 |
+| Conformal PID, margin per category | 3.6 | 5.6 |
+| **Ours: simple tracking, margin per category** | **1.6** | **3.3** |
+
+Once the published methods also get one margin per category, they score about the same as ours. The grouping makes the difference, not the update rule.
 
 ![Coverage by category and month](results/figures/interval_coverage.png)
 
-**Alerts, 24 h ahead.** Setting the alert level on 2019 calibration data raises detection from 21% to 83% (target 80%). Precision falls from 60% to 24%, so there are more false alarms.
+**Alerts, 24 h ahead.** Setting the alert level on 2019 calibration data raises detection from 21% to 83% (target 80%). Precision falls from 60% to 24%, so there are more false alarms. Counted by pollution episode, it catches 83%, against 48% for the plain rule. On July to December 2026 data, the calibrated rule with the 2015–2018 model detects 71% of event hours.
 
 ## Does it still work today?
 
@@ -59,11 +65,11 @@ Yes. Mean absolute error on July to 24 December 2026; lower is better.
 | Model | 1 h | 6 h | 24 h | 72 h |
 |---|---|---|---|---|
 | Persistence (no change) | 1.98 | 9.78 | 25.85 | 39.10 |
-| **LightGBM trained on 2015–2018, never updated** | 1.31 | 7.61 | 23.50 | 35.56 |
-| LightGBM trained on 2025–2026 | 1.29 | 7.47 | 23.35 | 35.71 |
-| + weather | 1.31 | 7.47 | 23.13 | 35.28 |
-| + weather + upwind stations | 1.30 | 7.43 | 23.10 | 35.11 |
-| Hybrid, all inputs | 1.24 | 7.30 | 22.92 | 35.29 |
+| **LightGBM trained on 2015–2018, never updated** | 1.31 | 7.61 | 23.58 | 35.52 |
+| LightGBM trained on 2025–2026 | 1.29 | 7.47 | 23.34 | 35.66 |
+| + weather | 1.30 | 7.47 | 23.11 | 35.22 |
+| + weather + upwind stations | 1.30 | 7.43 | 23.08 | 35.09 |
+| Hybrid, all inputs | 1.24 | 7.28 | 22.91 | 35.44 |
 
 ![Then and now](results/figures/then_and_now.png)
 
@@ -73,6 +79,7 @@ For the retrained model at 72 h, adaptive margins cut the worst category coverag
 
 ### What did not work
 
+- **Severe pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
 - A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
 - Adaptive alert thresholds raised more alerts without a better trade-off.
 - The upwind-neighbour input gave no clear gain at 24 and 72 h.
@@ -82,7 +89,7 @@ For the retrained model at 72 h, adaptive margins cut the worst category coverag
 
 - This is a research project, not a warning service. Do not use it for health decisions.
 - There are no traffic inputs, and weather is observed, not forecast.
-- The 2026 test covers July to December only and uses one random seed.
+- The 2026 test covers July to December only. Point results average three random seeds; ranges and alerts use one.
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
 
@@ -113,11 +120,20 @@ python scripts/09_build_site.py
 python scripts/10_fetch_recent.py
 python scripts/11_recent_features.py
 for h in 1 6 24 72; do python scripts/12_recent_forecast.py --horizon $h; done
+# extra checks: three seeds, PM2.5, published interval methods, severe hours, alert episodes
+for h in 1 6 24 72; do
+  for s in 0 1 2; do python scripts/14_recent_seeds.py --horizon $h --seed $s; done
+  python scripts/15_extra_baselines.py --part pm25 --horizon $h
+  python scripts/15_extra_baselines.py --part sample --horizon $h
+  python scripts/16_compare_intervals.py --horizon $h
+done
+python scripts/14_recent_seeds.py --summary
+python scripts/17_diagnostics.py
 python scripts/13_build_live_site.py
-python paper/build_paper.py path/to/original_manuscript.docx paper/Leakage_Free_AQI_Forecasting.docx
+python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
 ```
 
-The last command uses the first manuscript, which is not in this repository, as its page template. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
+The last command builds the paper in IEEE two-column format. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
 
 ## Website
 
@@ -139,6 +155,6 @@ Then open <http://localhost:8000>. To put it online, go to the repository's **Se
 | `scripts/` | The numbered experiment steps |
 | `results/` | Every table and figure used in the paper |
 | `docs/` | Website and its data |
-| `paper/` | Revised manuscript and the script that builds it |
+| `paper/` | Paper in IEEE format and the script that builds it |
 | `original/` | First notebook |
 | `tests/` | Automated tests |

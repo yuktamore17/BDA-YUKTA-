@@ -337,7 +337,7 @@ para(f"The equal average reduces MAE against persistence by {pc(pt.loc[(1, A), '
      "AQI is built from running averages and changes slowly. Skill should therefore be read against persistence, not from R² alone.")
 para(f"Three checks support this result. The hybrid beats persistence at {ss.loc[(24, '2019-20', 'Hybrid'), 'better']:.0f} of {ss.loc[(24, '2019-20', 'Hybrid'), 'stations']:.0f} stations at 24 h. Capping the AQI at its official ceiling of 500, which {pc(cp.loc[24, 'share_above_500'], 1)} of "
      f"test hours exceed, changes the 24 h gain only from {pc(cp.loc[24, 'skill'], 1)} to {pc(cp.loc[24, 'skill_capped'], 1)}. And the GRU is not weaker merely because it saw fewer rows: LightGBM trained on a random sample of the same size, 300,000 rows, still reaches "
-     f"{sm[1].MAE:.2f}, {sm[6].MAE:.2f}, {sm[24].MAE:.2f} and {sm[72].MAE:.2f}, below the GRU at every horizon.")
+     f"{sm[1].MAE:.2f}, {sm[6].MAE:.2f}, {sm[24].MAE:.2f} and {sm[72].MAE:.2f}, below the GRU at every horizon. At 24 h this is slightly better than LightGBM on all rows, so more old data does not always help.")
 figure("skill_by_horizon.png", "Figure 2: Reduction in MAE relative to persistence.", 5.6)
 para("Averages hide the hours that matter most for health. The table below splits the error by the AQI that followed.")
 CT = ("Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe")
@@ -432,7 +432,7 @@ table("Table 9: Change in MAE between models, with 95% intervals. Negative value
       [[n, *[ci(h, a, b) for h in H]] for n, a, b in (("Frozen vs persistence", FZ, "Persistence"), ("Retrained vs frozen", RT, FZ), ("Adding weather", WX, RT), ("Adding upwind", UP, WX), ("Hybrid vs frozen", HF, FZ))],
       [1.35, 1.3, 1.3, 1.3, 1.3])
 para(f"The frozen model beats persistence at every horizon, by {rng([rsk(h, FZ) for h in H])}, although its training data ended seven and a half years before the test began. Retraining on recent data gives a small gain at 1 and 6 h "
-     f"({-rs.loc[(1, RT, FZ), 'diff']:.2f} and {-rs.loc[(6, RT, FZ), 'diff']:.2f} points) and no clear gain at 24 or 72 h. Weather lowers error by {-rs.loc[(24, WX, RT), 'diff']:.2f} points at 24 h, slightly raises it at 1 h, and makes no clear difference at 6 or 72 h. "
+     f"({-rs.loc[(1, RT, FZ), 'diff']:.2f} and {-rs.loc[(6, RT, FZ), 'diff']:.2f} points) and no clear gain at 24 or 72 h. Weather lowers error by {-rs.loc[(24, WX, RT), 'diff']:.2f} points at 24 h and {-rs.loc[(72, WX, RT), 'diff']:.2f} at 72 h, slightly raises it at 1 h, and makes no clear difference at 6 h. "
      f"The upwind term adds {-rs.loc[(6, UP, WX), 'diff']:.2f} points or less at 1 and 6 h and nothing clear beyond. The hybrid with all inputs is the most accurate at 1, 6 and 24 h; at 72 h it is not clearly better than the frozen model. "
      "Persistence is again a demanding reference: at 1 h it already reaches R² = " + f"{rp.loc[(1, 'Persistence'), 'R2']:.3f}.")
 figure("then_and_now.png", "Figure 6: Reduction in MAE relative to persistence on July to December 2026.", 5.6)
@@ -452,8 +452,9 @@ para(f"Severe pollution remains the weak point. When the AQI exceeded 300 in 202
 E26 = lambda h, m, rule=CL: E(h, rule, "2026", m)
 table("Table 0: Alert rules on July to December 2026.", ["Horizon", "Model and rule", "Hours detected", "Precision", "Episodes caught"],
       [[f"{h} h", f"{n}, {k.lower()}", pc(E26(h, m, k).detected), pc(E26(h, m, k).precision), pc(E26(h, m, k).episodes_caught)] for h in (24, 72) for m, n in ((FZ, "Frozen"), (HF, "Hybrid")) for k in (FX, CL)], [.7, 2.3, .9, .9, .9])
-para(f"At 24 h the calibrated rule raises detection for the frozen model from {pc(E26(24, FZ, FX).detected)} to {pc(E26(24, FZ).detected)} of event hours, compared with its 80% target, with a precision of {pc(E26(24, FZ).precision)}. "
-     "The threshold for the frozen model comes from 2019 data and that for the hybrid from blocks of April to June 2026.")
+para(f"The 80% target does not carry over reliably. At 24 h the frozen model's rule, calibrated on 2019 data, detects {pc(E26(24, FZ).detected)} of event hours, below target but far above the {pc(E26(24, FZ, FX).detected)} of the plain rule. "
+     f"The hybrid's rule, calibrated on blocks of April to June 2026, detects {pc(E26(24, HF).detected)}, but with a precision of only {pc(E26(24, HF).precision)}: spring data led to a threshold of {E26(24, HF).threshold:.0f}, which is too low for autumn and winter. "
+     "Thresholds should therefore be calibrated on the same season and checked regularly.")
 
 h1("6. Discussion and limitations")
 para("The audit shows that a small oversight can turn a moderate model into an apparently excellent one, and that a very simple reference, here a lookup table, can expose it. We suggest that AQI studies report "
@@ -464,7 +465,7 @@ para("Several limits remain. Neither dataset has traffic or emission variables, 
 h1("7. Conclusion")
 para("After removing target leakage and testing on a future year, AQI forecasting for India is harder than the earlier version of this work suggested, but useful skill remains. An equal average of a Wide & Deep network and LightGBM "
      "beats persistence at every horizon, including at stations never seen in training. Intervals with a separate online margin per AQI category stay close to their stated coverage in every category, and published adaptive rules do about as well once grouped the same way. Point forecasts run low in the worst pollution; a calibrated alert rule reached "
-     "its detection target in 2019–2020, at the price of many false alarms. More complex combination schemes did not earn their complexity. A model trained on 2015–2018 still beats persistence in 2026 at every horizon, which suggests that the short-term behaviour of the AQI has stayed stable even as stations and pollution levels changed. Adding weather forecasts and a longer live trial are the most important next steps.")
+     "its detection target in 2019–2020, at the price of many false alarms, but missed that target in 2026 when it was not recalibrated. More complex combination schemes did not earn their complexity. A model trained on 2015–2018 still beats persistence in 2026 at every horizon, which suggests that the short-term behaviour of the AQI has stayed stable even as stations and pollution levels changed. Adding weather forecasts and a longer live trial are the most important next steps.")
 h1("Data and code availability")
 para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], and the OpenAQ public archive for 2025–2026[39]. Code, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-.", AL.LEFT)
 h1("Acknowledgment")
