@@ -90,7 +90,9 @@ class Net(keras.Model):
 
 
 class Linear(keras.Model):
-    """DLinear: separate linear maps for the moving average of the history and for the rest."""
+    """DLinear: separate linear maps for the moving average of the AQI history and for the rest.
+
+    As published, a series is forecast from its own history. With all variables as inputs the gate loss was far higher."""
 
     def __init__(self):
         super().__init__()
@@ -98,11 +100,11 @@ class Linear(keras.Model):
         self.trend, self.rest = (L.Dense(2 * len(H), kernel_initializer="zeros") for _ in range(2))
 
     def call(self, inp, training=False):
-        x = inp[0]
-        B, N, V = K.shape(x)[0], K.shape(x)[1], x.shape[-1]
-        x = K.reshape(x, (B * N, HIST, V))
+        x = inp[0][..., :1]
+        B, N = K.shape(x)[0], K.shape(x)[1]
+        x = K.reshape(x, (B * N, HIST, 1))
         m = self.smooth(x)
-        z = K.reshape(self.trend(K.reshape(m, (B * N, HIST * V))) + self.rest(K.reshape(x - m, (B * N, HIST * V))), (B, N, 2 * len(H)))
+        z = K.reshape(self.trend(K.reshape(m, (B * N, HIST))) + self.rest(K.reshape(x - m, (B * N, HIST))), (B, N, 2 * len(H)))
         return z[..., :len(H)], z[..., len(H):]
 
 
