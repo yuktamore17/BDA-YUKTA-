@@ -31,7 +31,7 @@ def framework():
     box(0, 44, 47, 20, "Point forecast", "LightGBM + Wide & Deep\nequal average")
     box(53, 44, 47, 20, "Risk classifier", "LightGBM, P(AQI > 300)\nregion and weather inputs")
     box(0, 14, 47, 21, "90% interval", "quantile bands + one online\nmargin per AQI category", ORANGE, "#fef3ec")
-    box(53, 14, 47, 21, "Risk probability", "own output, or a map\nrefitted every week", ORANGE, "#fef3ec")
+    box(53, 14, 47, 21, "Risk probability", "classifier output, then a\nmap refitted every week", ORANGE, "#fef3ec")
     arrow(23, 97, 32, 88.3); arrow(77, 97, 68, 88.3)
     arrow(32, 73, 23, 64.3); arrow(68, 73, 77, 64.3)
     arrow(23, 44, 23, 35.3); arrow(77, 44, 77, 35.3)

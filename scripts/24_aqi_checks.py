@@ -72,6 +72,25 @@ def definitions(step=30):
     return {k: compare(pd.concat(v)) for k, v in out.items()}
 
 
+def by_year(every=20):
+    """The same comparison for each year 2018-2024, at every 20th station of the holdout."""
+    M = importlib.import_module("30_fetch_cpcb")
+    ids = sorted(pd.read_parquet("data/holdout.parquet", columns=["StationId"])["StationId"].unique())[::every]
+    a = pd.read_parquet("data/cpcb/hourly.parquet", columns=["Station ID", "Timestamp", *M.COLS], filters=[("Station ID", "in", ids), ("Timestamp", ">=", pd.Timestamp("2018-01-01", tz="UTC")), ("Timestamp", "<", pd.Timestamp("2024-12-31 22:00", tz="UTC"))]).rename(columns=M.COLS)
+    a["Datetime"] = pd.DatetimeIndex(a["Timestamp"]).tz_localize(None) + pd.Timedelta(hours=1)
+    pub, parts = M.published(ids), []
+    for s, g in a.groupby("Station ID"):
+        g = g.drop_duplicates("Datetime").set_index("Datetime").sort_index()[GASES].asfreq("h")
+        p = pub[pub["StationId"] == s].set_index("Datetime")["pub"].reindex(g.index).clip(upper=500)
+        parts.append(pd.DataFrame({"written": cpcb_aqi(g), "index": cpcb_aqi(g, "index"), "pub": p}).dropna())
+    d = pd.concat(parts)
+    e = d[["written", "index"]].sub(d["pub"], axis=0).abs()
+    T = pd.concat([e.groupby(e.index.year).mean().add_prefix("MAE "), (d > 300).groupby(d.index.year).sum().add_prefix("above 300 ")], axis=1)
+    T.insert(0, "hours", d.groupby(d.index.year).size())
+    T.to_csv("results/aqi_definition_by_year.csv", index_label="year")
+    return T
+
+
 def unit_table(step=40):
     """OpenAQ values, as stored, divided by CPCB's own values, whose units are part of its archive."""
     M = importlib.import_module("30_fetch_cpcb")
@@ -106,9 +125,9 @@ def bland_altman(sets):
         for v, ls in ((e.mean(), "-"), (e.mean() - 1.96 * e.std(), "--"), (e.mean() + 1.96 * e.std(), "--")):
             a.axhline(v, color="#f47230", lw=1.1, ls=ls)
             a.annotate(f"{v:+.0f}".replace("-", "−"), (500, v), xytext=(2, 0), textcoords="offset points", va="center", fontsize=7, color="#191919")
-        a.set(title=title, ylabel="Computed − published", ylim=(-150, 150), xlim=(0, 500))
+        a.set(title=title, ylabel="Computed − reference", ylim=(-150, 150), xlim=(0, 500))
         fig.colorbar(h, ax=a, pad=.1, aspect=18).set_label("Hours")
-    ax[1].set_xlabel("Mean of computed and published AQI")
+    ax[1].set_xlabel("Mean of computed and reference AQI")
     plt.tight_layout()
     plt.savefig("results/figures/bland_altman.png")
 
@@ -158,10 +177,11 @@ def effect():
 
 if __name__ == "__main__":
     old, new = kaggle(), recent()
-    bland_altman((("(a) 2015–2020, Kaggle file", old), ("(b) 2025–2026, CPCB archive", new)))
+    bland_altman((("(a) 2015–2020, against the Kaggle file", old), ("(b) 2025–2026, against CPCB", new)))
     y = new["Datetime"].dt.month.isin([10, 11, 12, 1, 2])
     r = {"published": compare(old, "results/aqi_agreement_matrix.csv"), "recent": compare(new, "results/aqi_agreement_matrix_recent.csv"), "recent, October to February": compare(new[y]), "definitions": definitions(), "units": units(), "effect": effect()}
     r["recent"]["stations"] = int(new["StationId"].nunique())
+    print(by_year().round(2).to_string())
     print(unit_table().round(3).to_string())
     json.dump(r, open("results/aqi_checks.json", "w"), indent=1, default=float)
     print(json.dumps(r, indent=1, default=lambda v: round(float(v), 4)))

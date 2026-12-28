@@ -213,10 +213,11 @@ h2.top{margin-bottom:6px}
 <div class="stack3">
  <div><h3>Ranges that keep their promise</h3><p>Ranges that adjust by pollution level, learning only from outcomes already seen, stayed within 1.6 points of 90% coverage in every AQI category a day ahead. One fixed margin for everything was off by up to 10.</p></div>
  <div><h3>Works at new stations</h3><p>32 of the 109 stations had no training data at all. The hybrid still beat the no-change forecast there at every lead time.</p></div>
- <div><h3>Seasons matter more than fresh data</h3><p>A risk model trained on four full years, 2015–2018, gave more reliable chances in 2025–26 than one trained on recent months with almost no winter.</p></div>
+ <div><h3>Seasons matter more than fresh data</h3><p>A risk model trained on four full years, 2015–2018, gave more reliable chances in 2025–26 than one trained on recent months with almost no winter. A separate planned test on 4.25 million forecasts from July 2020 to December 2024 confirmed it: a year-old full year of data beat the latest six months.</p></div>
+ <div><h3>The published index follows another rule</h3><p>The hourly AQI from CPCB averages hourly scores, so it passes 300 less often than the written formula used here. Stated risks match it only after a weekly correction on published values.</p></div>
  <div><h3>Extra cleverness did not pay</h3><p>A neural gate and online re-weighting gave no reliable gain over the plain average. They are reported as negative results.</p></div>
 </div>
-<p class="note">A research project, not an official warning service; don't use it for health decisions. Data: CPCB measurements from "Air Quality Data in India (2015–2020)" on Kaggle, and from OpenAQ's public archive for 2025–2026. The replay chart shows every sixth hour.</p>
+<p class="note">A research project, not an official warning service; don't use it for health decisions. Data: CPCB measurements from "Air Quality Data in India (2015–2020)" on Kaggle, and from OpenAQ's public archive for 2025–2026. The 2020–2024 test uses <a href="https://github.com/Vonter/india-cpcb-aqi">Vonter's copy of the CPCB archive</a> (Open Database License). The replay chart shows every sixth hour.</p>
 </section>
 
 <script>

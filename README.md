@@ -1,6 +1,6 @@
 # Leakage-aware air quality forecasting under changing conditions
 
-Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on 215 stations with data up to 24 December 2026. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
+Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on data up to 24 December 2026 and on an independent holdout of 4.25 million forecasts from July 2020 to December 2024. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
 - **Paper (IEEE format):** [PDF](paper/Leakage_Free_AQI_Forecasting.pdf) · [Word](paper/Leakage_Free_AQI_Forecasting.docx)
 - **Interactive website:** [`docs/`](docs/) (see [Website](#website))
@@ -25,9 +25,11 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
 3. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
 4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
-5. **Three tests of high-pollution risk** with plans fixed in advance, archived NOAA weather forecasts, tuned boosting models and four neural baselines.
-6. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
-7. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
+5. **Independent holdout, 2020–2024.** Two hypotheses, fixed and [published before the data were built](PROTOCOL.md), tested over 18 quarters ([`scripts/31_holdout.py`](scripts/31_holdout.py)).
+6. **Three earlier tests of high-pollution risk** with plans fixed in advance, archived NOAA weather forecasts, tuned boosting models and four neural baselines.
+7. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
+8. **Automated leakage checks** for cleaning, features, outcomes, splits and calibration. Each must also catch a planted leak ([`scripts/35_leakage_checks.py`](scripts/35_leakage_checks.py)).
+9. **Checks against CPCB's own published AQI**, and a replay with late and missing readings.
 
 ## Results on the test year
 
@@ -74,13 +76,34 @@ Yes. Mean absolute error on July to 24 December 2026; lower is better.
 
 ![Then and now](results/figures/then_and_now.png)
 
-The AQI here is computed from concentrations with the official formula, because the public archive does not include it. These errors should not be compared directly with the 2019–2020 table: the stations and the pollution levels differ.
+The AQI here is computed from concentrations with the official formula, because the OpenAQ archive does not include it. These errors should not be compared directly with the 2019–2020 table: the stations and the pollution levels differ.
 
 For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 20 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
 
 ## Can the risk of high pollution be trusted?
 
-"High pollution" means an AQI above 300, the official categories Very Poor and Severe. We ran three tests with [plans written down first](PROTOCOL.md).
+"High pollution" means an AQI above 300, the official categories Very Poor and Severe. All planned tests have [plans written down first](PROTOCOL.md).
+
+### Independent holdout, July 2020 to December 2024
+
+Brier score 24 hours ahead; lower is better. The last column scores the same forecasts against the AQI that CPCB published, after refitting the weekly map on published values.
+
+| Model | Own probability | Weekly map | Weekly map, published AQI |
+|---|---|---|---|
+| Classifier trained on the latest half year | 0.0415 | 0.0340 | 0.0271 |
+| Classifier trained on an older full year | **0.0314** | 0.0317 | 0.0245 |
+| Classifier trained on all data since 2018 | 0.0304 | 0.0306 | 0.0236 |
+| Classifier frozen since 2018 | **0.0312** | 0.0312 | 0.0238 |
+| Point forecast trained on the latest half year | – | 0.0331 | 0.0249 |
+
+- **Both planned hypotheses hold.** Full seasons in training beat fresher data, and the frozen classifier beats the recent point forecast.
+- Most of the first gain (82%) comes from autumn 2020 and 2021. A point forecast trained on all data matches the frozen classifier (0.0311).
+- **The published AQI follows a different rule.** CPCB's hourly values average hourly sub-indices, so they exceed 300 less often than the written formula. Against them, the frozen classifier's own probabilities are too high (0.0327) until they are refitted weekly.
+- **What to use:** train on full years, then refit probabilities every week on published values.
+
+![Independent holdout](results/figures/holdout.png)
+
+### The winter test that led to it
 
 **The winter test overturned our own earlier finding.** On July to December 2026 the best model was a risk classifier with weather forecasts, used without correction. On October 2025 to March 2026, a winter no model had been scored on, the same procedure failed, because its training months held only a few winter days. Brier score 24 hours ahead; lower is better:
 
@@ -93,7 +116,7 @@ For the retrained model at 72 h, adaptive margins cut the worst category coverag
 
 ![Stated and observed risk by week](results/figures/winter_weekly.png)
 
-So far, training data that cover every season mattered more than recent data, and weekly refitting is the safe choice when a season is missing. This part is exploratory and needs a new test.
+This suggested that training data covering every season matter more than recent data. The holdout above tested and confirmed it.
 
 **Warnings still raise many false alarms.** With as many alerts as events, the best model finds 45% of new hours above 300, and 45% of its alerts are right.
 
@@ -120,6 +143,8 @@ The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is be
 ### What did not work
 
 - **High pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
+- **Changing the loss function only moves the error.** Weighting high hours cuts the low bias from 40 to 27 points in 2026, but the model does not rank hours clearly better.
+- **Late readings hurt.** With readings 6 hours late, the 2026 Brier score rises from 0.031 to 0.036. A failed PM2.5 sensor lowers detection from 70% to 58%.
 - A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
 - Adaptive alert thresholds raised more alerts without a better trade-off.
 - The upwind-neighbour input gave no clear gain at 24 and 72 h.
@@ -130,7 +155,8 @@ The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is be
 - This is a research project, not a warning service. Do not use it for health decisions.
 - There are no traffic inputs, and weather forecasts are used only in the high-pollution study.
 - The recent data hold two high-pollution seasons. The winter months had been training data before, so that test was unscored but not fully blind.
-- The AQI for 2025–2026 is computed. The units of some gases could not be confirmed at about half of the stations; particles set 99% of the hours above 300, so this matters little there.
+- Models are trained on a computed AQI, not on CPCB's published values. The AQI column of the 2015–2020 file also appears to be computed by its compiler.
+- The holdout covers 24 h only, with one random seed. Its yearly number of high hours was known before the plan was written.
 - Point results average three random seeds; ranges and alerts use one.
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
@@ -188,6 +214,15 @@ for p in 2019 2026 winter; do python scripts/26_warning_value.py --period $p; do
 python scripts/27_split_manifest.py
 python scripts/28_framework_figures.py
 python scripts/29_explain_risk.py
+# independent holdout (downloads 1.2 GB) and checks after the second review; run 30 before 24
+python scripts/30_fetch_cpcb.py
+python scripts/31_holdout.py && python scripts/31_holdout.py --score
+for h in 24 72; do python scripts/23_winter_test.py --horizon $h --more-seeds; done
+for p in 2019 2026; do python scripts/32_tail_losses.py --period $p; done
+python scripts/33_replay.py
+python scripts/34_published_truth.py
+python scripts/35_leakage_checks.py
+python scripts/36_holdout_figures.py
 python scripts/22_severe_figures.py
 python scripts/13_build_live_site.py
 python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx

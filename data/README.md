@@ -9,3 +9,7 @@ The file is about 220 MB, over GitHub's 100 MB limit, so it is not stored here. 
 `recent_stations.json` lists the 219 stations it reads. The archive runs a few days behind.
 
 The archive has no AQI, so [`aqi/index.py`](../aqi/index.py) computes it with the official formula. Before December 2026 the archive labelled gases as ppb although the numbers were in µg/m³ (mg/m³ for CO); [`aqi/recent.py`](../aqi/recent.py) handles both.
+
+## CPCB archive (holdout and published AQI)
+
+`python scripts/30_fetch_cpcb.py` downloads two files (1.2 GB) from [Vonter/india-cpcb-aqi](https://github.com/Vonter/india-cpcb-aqi), a public copy of CPCB's hourly archive under the Open Database License. They are not stored here. The time stamps are labelled UTC but hold Indian time at the start of each hour; the script moves them to the end of the hour.
