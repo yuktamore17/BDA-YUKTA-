@@ -38,3 +38,21 @@ Written on 28 December 2026 after the results of models 1 to 5 were known, and b
 **Where errors come from.** Brier scores are split by season, by region (Indo-Gangetic Plain or elsewhere), by the pollutant that sets the AQI at the forecast time and, for 2026, by forecast mixing height. These splits describe the results and are not used to choose a model.
 
 **Own probabilities**, added after the rolling results were seen: models trained as classifiers are also scored on their own output, with no map fitted afterwards. They are compared with the current approach under the rolling map. This check was prompted by the first results, so it is exploratory too.
+
+## Confirmatory winter test
+
+Written on 28 December 2026 after an outside review, and pushed before any model below was trained or scored.
+
+**Hypothesis.** The one procedure selected in the exploratory follow-up is the classifier for P(AQI > 300) with regional inputs and GFS weather forecasts, used with its own probability. At 24 h it has a lower Brier score than the hybrid point forecast under the rolling map.
+
+**Test period.** Forecasts made from 1 October 2025 whose outcome falls before 1 April 2026: one full post-monsoon and winter season. No model in this project has been scored on it. It is not fully untouched: these months were training data for the July to December 2026 test, and monthly counts of high-pollution hours had been seen.
+
+**Procedure.** Everything is kept as it was, only the dates move. Training: February to July 2025. Gate and calibration: alternating 14-day blocks of August and September 2025. Same inputs, same settings, three seeds, same eight-week rolling map for the hybrid. The models have therefore never seen a winter, which makes this a hard test.
+
+**Decision.** Confirmed if the difference in Brier score is negative and its 95% interval (1,000 resamples of whole weeks) excludes zero. One primary comparison, so no correction is needed. The result is reported whatever it is.
+
+**Secondary, not decisive.** AQI > 400 (the Severe category) with a classifier trained for that limit; the hybrid with the fixed map; 72 h; and the classifier trained on 2015–2018 applied unchanged, compared with the point forecast trained on the same years.
+
+## Further analyses after the review
+
+These use test periods already seen and are descriptive: block lengths of one, two and four weeks, resampling of stations, Holm correction over the comparisons in the planned test, precision and recall, alert burden, economic value, tuned boosting baselines, a linear and a convolutional network, and checks of the computed AQI and of gas units.
