@@ -14,6 +14,7 @@ from aqi.severe import LIMIT, calibrate, event_scores, week_bootstrap
 
 WEEKS = 8
 REF = "Current hybrid forecast"
+NO_PROBABILITY = (REF, "Current AQI only")
 PLAIN = ["PB", "CH", "HR", "DL", "UP", "BR", "WB"]                       # Indo-Gangetic Plain, older file
 KEY = ["StationId", "Datetime"]
 
@@ -92,12 +93,19 @@ def main(period, h):
     for name, cols in names.items():
         miss = d.loc[te, cols].isna().to_numpy().mean()
         assert miss == 0, (name, miss)
-        for how in ("fixed map", "rolling map"):
+        for how in ("fixed map", "rolling map", "own probability"):
+            if how == "own probability" and name in NO_PROBABILITY:
+                continue
             r, q, pr = [], [], []
             for c in cols:
                 s = d[c].to_numpy(float)
                 ok = np.isfinite(s)
-                p = calibrate(s[ok & ~te], event[ok & ~te]).predict(s[te]) if how == "fixed map" else rolling(s[ok], event[ok], t[ok], part[ok], h)[te[ok]]
+                if how == "fixed map":
+                    p = calibrate(s[ok & ~te], event[ok & ~te]).predict(s[te])
+                elif how == "rolling map":
+                    p = rolling(s[ok], event[ok], t[ok], part[ok], h)[te[ok]]
+                else:
+                    p = 1 / (1 + np.exp(-s[te]))
                 r.append(event_scores(s[te], p, et, low, budget))
                 q.append((p - et) ** 2)
                 pr.append(p)
@@ -106,7 +114,7 @@ def main(period, h):
             rows.append({"model": name, "map": how, "seeds": len(cols), **pd.DataFrame(r).mean().to_dict(), **m})
     R = pd.DataFrame(rows).set_index(["model", "map"])
     for k in sq:
-        R.loc[k, ["diff", "low95", "high95"]] = week_bootstrap(days, sq[k] - sq[REF, k[1]])
+        R.loc[k, ["diff", "low95", "high95"]] = week_bootstrap(days, sq[k] - sq[REF, "fixed map" if k[1] == "fixed map" else "rolling map"])
         R.loc[k, ["roll", "roll_low95", "roll_high95"]] = week_bootstrap(days, sq[k] - sq[k[0], "fixed map"])
     R.reset_index().assign(period=period, horizon=h, budget=budget).to_csv(f"results/severe_followup_{period}_h{h}.csv", index=False)
     print(period, h, "\n", R[["seeds", "brier", "diff", "low95", "high95", "roll", "roll_low95", "roll_high95", "ap", "ap_low", "detected_at_budget", "mean_prob", "event_rate"] + (["MAE"] if "MAE" in R else [])].round(4).to_string())

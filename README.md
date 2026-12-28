@@ -1,4 +1,4 @@
-# Air quality forecasting for India: leak-free, multi-horizon, with ranges that adapt
+# Can air quality forecasts be trusted when it matters most?
 
 Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on 215 stations with data up to 24 December 2026. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
@@ -25,8 +25,9 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
 3. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
 4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
-5. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
-6. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
+5. **A severe-pollution risk study** with a plan fixed in advance, archived NOAA weather forecasts and two transformer baselines.
+6. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
+7. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
 
 ## Results on the test year
 
@@ -77,6 +78,26 @@ The AQI here is computed from concentrations with the official formula, because 
 
 For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 20 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
 
+## Can it be trusted when it matters most?
+
+The plan and the success rule for this part were [written down first](PROTOCOL.md). The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is better. *Fixed* probabilities are set once on earlier months, *weekly* ones are refitted on recent outcomes, and *own* ones come straight from the model.
+
+| Model | 2019–20 fixed | 2019–20 weekly | 2019–20 own | 2026 fixed | 2026 weekly | 2026 own |
+|---|---|---|---|---|---|---|
+| Current hybrid | 0.0385 | 0.0367 | – | 0.0320 | 0.0311 | – |
+| Severe-risk model | 0.0369 | 0.0360 | 0.0362 | 0.0310 | 0.0304 | 0.0300 |
+| + regional inputs | 0.0366 | 0.0359 | 0.0361 | 0.0330 | 0.0306 | 0.0305 |
+| **+ weather forecasts** | – | – | – | 0.0324 | 0.0299 | 0.0296 |
+| Patch transformer | 0.0370 | 0.0364 | 0.0362 | 0.0332 | 0.0335 | 0.0392 |
+| Graph transformer | 0.0387 | 0.0374 | 0.0383 | 0.0340 | 0.0333 | 0.0427 |
+
+- **The planned test was passed in 2019–2020 but not in 2026.**
+- **Exploratory finding:** weather forecasts help in 2026 once probabilities are refitted weekly or taken straight from the model. Setting them once on April to June data hid that gain.
+- **The transformers were overconfident in 2026.** Linking nearby stations did not help them.
+- At 72 h no model was clearly better than the hybrid at its best.
+
+![Differences from the current hybrid](results/figures/severe_difference.png)
+
 ### What did not work
 
 - **Severe pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
@@ -88,7 +109,7 @@ For the retrained model at 72 h, adaptive margins cut the worst category coverag
 ## Limits
 
 - This is a research project, not a warning service. Do not use it for health decisions.
-- There are no traffic inputs, and weather is observed, not forecast.
+- There are no traffic inputs, and weather forecasts are used only in the severe-pollution study.
 - The 2026 test covers July to December only. Point results average three random seeds; ranges and alerts use one.
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
@@ -119,6 +140,7 @@ python scripts/09_build_site.py
 # recent data: downloads about 150,000 small files
 python scripts/10_fetch_recent.py
 python scripts/11_recent_features.py
+python scripts/18_fetch_gfs.py
 for h in 1 6 24 72; do python scripts/12_recent_forecast.py --horizon $h; done
 # extra checks: three seeds, PM2.5, published interval methods, severe hours, alert episodes
 for h in 1 6 24 72; do
@@ -129,11 +151,21 @@ for h in 1 6 24 72; do
 done
 python scripts/14_recent_seeds.py --summary
 python scripts/17_diagnostics.py
+# severe-pollution study; the transformers take several hours on a CPU
+for p in 2019 2026; do
+  for h in 24 72; do python scripts/19_severe.py --period $p --horizon $h; done
+  for s in 0 1 2; do
+    python scripts/20_deep_baselines.py --period $p --seed $s
+    python scripts/20_deep_baselines.py --period $p --seed $s --graph
+  done
+  for h in 24 72; do python scripts/21_severe_followup.py --period $p --horizon $h; done
+done
+python scripts/22_severe_figures.py
 python scripts/13_build_live_site.py
 python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
 ```
 
-The last command builds the paper in IEEE two-column format. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
+The last command builds the paper in IEEE journal style. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
 
 ## Website
 

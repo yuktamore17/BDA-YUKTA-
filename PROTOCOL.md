@@ -36,3 +36,5 @@ Written on 28 December 2026 after the results of models 1 to 5 were known, and b
 **Rolling recalibration.** At the start of each week, every model's probability map is refitted on the forecasts of the last eight weeks whose outcomes have already arrived. Until eight weeks of the test period have passed, the calibration blocks fill the gap. The window is fixed at eight weeks and is not tuned. All models, including the current approach, get the same treatment.
 
 **Where errors come from.** Brier scores are split by season, by region (Indo-Gangetic Plain or elsewhere), by the pollutant that sets the AQI at the forecast time and, for 2026, by forecast mixing height. These splits describe the results and are not used to choose a model.
+
+**Own probabilities**, added after the rolling results were seen: models trained as classifiers are also scored on their own output, with no map fitted afterwards. They are compared with the current approach under the rolling map. This check was prompted by the first results, so it is exploratory too.
