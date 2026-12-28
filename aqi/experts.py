@@ -1,5 +1,6 @@
 """Base forecasters. All predict the *change* from the current AQI by default."""
 import os
+import warnings
 
 import lightgbm as lgb
 import numpy as np
@@ -8,6 +9,9 @@ import pandas as pd
 from .config import SEED
 from .features import bucketize
 
+# eval_set works in every LightGBM 4.x; newer versions warn about it
+warnings.filterwarnings("ignore", message=".*eval_set.*")
+
 LGB_PARAMS = dict(learning_rate=0.08, num_leaves=95, min_child_samples=200,
                   subsample=0.8, subsample_freq=1, colsample_bytree=0.7,
                   reg_lambda=1.0, n_jobs=int(os.environ.get("OMP_NUM_THREADS", -1)), verbosity=-1, random_state=SEED)
@@ -15,7 +19,7 @@ LGB_PARAMS = dict(learning_rate=0.08, num_leaves=95, min_child_samples=200,
 
 def fit_lgb(X, y, Xv, yv, objective="l1", rounds=800, **kw):
     m = lgb.LGBMRegressor(objective=objective, n_estimators=rounds, **{**LGB_PARAMS, **kw})
-    m.fit(X, y, eval_X=Xv, eval_y=yv, callbacks=[lgb.early_stopping(50, verbose=False)])
+    m.fit(X, y, eval_set=[(Xv, yv)], callbacks=[lgb.early_stopping(50, verbose=False)])
     return m
 
 

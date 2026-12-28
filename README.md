@@ -64,7 +64,13 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
 
-## Run it
+## Run it in Google Colab
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yuktamore17/BDA-YUKTA-/blob/main/AQI_Colab.ipynb)
+
+Click the badge and run the cells in order. The notebook finds `station_hour.csv` in your Google Drive, including files shared with you.
+
+## Run it on your computer
 
 Needs Python 3.11 or later and [the data file](data/README.md).
 
