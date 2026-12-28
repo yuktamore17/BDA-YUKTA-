@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>India AQI forecast replay</title>
-<meta name="claude:search" content="Interactive website for a research project on air quality forecasting in India. Pick a monitoring station and a lead time, slide through a year of forecasts with 90 percent ranges, switch data leakage on and off to see scores change, and tune an alert threshold. Marigold and maroon page with a large chart. Also called an AQI dashboard or air pollution forecast explorer.">
+<title>India AQI forecast</title>
+<meta name="claude:search" content="Interactive website for a research project on air quality forecasting in India. Play an animated station map for 2025 to 2026, see forecasts up to 72 hours ahead with 90 percent ranges, try to beat the model in a guessing game, calculate the AQI with sliders, and explore how data leakage changes scores. Marigold and maroon page. Also called an AQI dashboard or air pollution forecast explorer.">
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
@@ -48,13 +48,95 @@ input[type=range]{width:100%;height:44px;accent-color:var(--key);margin:0}
 .stack3 h3{font-size:20px;margin:0 0 6px}
 @media(max-width:760px){.two,.stack3{grid-template-columns:minmax(0,1fr)}.read{grid-template-columns:1fr 1fr}.bar{grid-template-columns:8.2em minmax(0,1fr) 3.4em}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.app{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,6fr);gap:20px}
+#map{height:min(620px,96vw);touch-action:manipulation}
+#map circle{cursor:pointer;stroke:var(--panel);stroke-width:1}#map circle.sel{stroke:var(--ink);stroke-width:3}
+#map .city{font-size:14px;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.btn{font:inherit;font-size:16px;height:44px;padding:0 18px;border:0;border-radius:4px;background:var(--key);color:var(--onkey);cursor:pointer}
+.btn[disabled]{opacity:.5;cursor:default}.btn.alt{background:none;color:var(--ink);border:1px solid var(--soft)}
+.now{display:flex;gap:14px;align-items:center;margin:6px 0 10px}.now b{font-size:58px;line-height:1;font-weight:700}
+.chip{display:inline-block;padding:3px 10px;border-radius:4px;font-weight:700;font-size:15px}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--soft);margin-top:8px}.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+#st{height:230px}#gc{height:210px}
+.fc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.fc div{font-size:14px;color:var(--soft)}.fc b{display:block;font-size:24px;line-height:1.2;color:var(--ink)}
+.sl{display:grid;grid-template-columns:9em minmax(0,1fr) 5.5em;gap:12px;align-items:center}.sl output{text-align:right;font-weight:700}
+.score{font-size:22px;font-weight:700;margin:0 0 6px}
+h2.top{margin-bottom:6px}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.sl{grid-template-columns:5.2em minmax(0,1fr) 4.6em}}
 </style>
 </head>
 <body>
-<header class="band sky" id="replay">
-<nav aria-label="Sections"><a href="#replay">Forecast replay</a><a href="#leak">Leakage lab</a><a href="#models">Models</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
+<header class="band sky" id="now">
+<nav aria-label="Sections"><a href="#now">Map</a><a href="#game">Beat the model</a><a href="#calc">AQI calculator</a><a href="#eras">Then and now</a><a href="#replay">2019–20 replay</a><a href="#leak">Leakage lab</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
 <h1>How bad will the air be tomorrow?</h1>
-<p>Replay a year of forecasts at 109 monitoring stations across India. Each one used only what was known at the time.</p>
+<p id="lead0">Press play to watch almost two years of air quality across India, or see the newest forecast for each station.</p>
+<div class="panel">
+ <div class="row">
+  <fieldset><legend>Map shows</legend><div class="seg" id="mode"></div></fieldset>
+  <button class="btn" id="play" type="button">Play</button>
+  <label for="find">Find a station<select id="find"></select></label>
+ </div>
+ <div class="app" style="margin-top:14px">
+  <div>
+   <svg id="map" role="img" aria-label="Map of monitoring stations coloured by AQI"></svg>
+   <label for="dayr" id="dayl">Date</label><input type="range" id="dayr" min="0" value="0">
+   <div class="key" id="key"></div>
+  </div>
+  <div>
+   <h2 class="top" id="sn">–</h2>
+   <div class="now"><b id="sv">–</b><span id="sc" class="chip">–</span></div>
+   <p class="note" id="sw" style="margin:0 0 6px"></p>
+   <svg id="st" role="img" aria-label="Recent AQI and forecast for the chosen station"></svg>
+   <div class="fc" id="fc"></div>
+   <button class="btn alt" id="newer" type="button">Check for newer readings</button>
+   <p class="note" id="nst" aria-live="polite">Loads the latest public readings and scores this forecast against them.</p>
+  </div>
+ </div>
+</div>
+</header>
+
+<section class="band" id="game">
+<div class="two">
+ <div>
+  <h2>Can you beat the model?</h2>
+  <p>You see three days of readings from a real station. Set your guess for the AQI 24 hours later, then compare it with the model and the truth. Rounds are a random draw from July to December 2026.</p>
+  <p class="score" id="gs">You 0, model 0</p>
+  <label for="gg">Your guess: <strong id="gv">150</strong></label>
+  <input type="range" id="gg" min="0" max="500" value="150">
+  <div class="row"><button class="btn" id="gb" type="button">Lock in guess</button><button class="btn alt" id="gn" type="button">Next round</button></div>
+ </div>
+ <div><p id="gt" style="font-weight:700;margin-bottom:4px"></p><svg id="gc" role="img" aria-label="Three days of AQI readings"></svg><div id="gr" aria-live="polite" style="min-height:3.2em"></div></div>
+</div>
+</section>
+
+<section class="band sky" id="calc">
+<div class="two">
+ <div>
+  <h2>What makes up the AQI?</h2>
+  <p>India's AQI is set by the single worst pollutant, not by an average. Move the sliders to see which one takes over.</p>
+  <div class="row" id="presets"></div>
+ </div>
+ <div class="panel"><div class="now"><b id="cv">–</b><span class="chip" id="cc"></span></div><p id="cd" style="margin-bottom:6px"></p><div id="sls"></div></div>
+</div>
+</section>
+
+<section class="band" id="eras">
+<div class="two">
+ <div>
+  <h2>A model trained on 2015–2018 still works in 2026</h2>
+  <p>We trained a LightGBM model on 2015–2018 only and tested it on July to December 2026, next to models trained on recent data. Bars show average error in AQI points; shorter is better.</p>
+  <fieldset><legend>Hours ahead</legend><div class="seg" id="eh"></div></fieldset>
+  <p class="note" id="en"></p>
+ </div>
+ <div id="erabars"></div>
+</div>
+</section>
+
+<section class="band sky" id="replay">
+<h2>Replay the 2019–20 test year</h2>
+<p>Every forecast at 109 stations, including the COVID-19 lockdown. Each one used only what was known at the time.</p>
 <div class="panel">
  <div class="row">
   <label for="station">Station<select id="station"></select></label>
@@ -71,7 +153,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--key);margin:0}
  <input type="range" id="pos" min="0" value="108">
  <p class="note" id="status">Loading station data…</p>
 </div>
-</header>
+</section>
 
 <section class="band" id="leak">
 <div class="two">
@@ -120,7 +202,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--key);margin:0}
  <div><h3>Works at new stations</h3><p>32 of the 109 stations had no training data at all. The hybrid still beat the no-change forecast there at every lead time.</p></div>
  <div><h3>Extra cleverness did not pay</h3><p>A neural gate and online re-weighting gave no reliable gain over the plain average. They are reported as negative results.</p></div>
 </div>
-<p class="note">Historical replay, not a live forecast; don't use it for health decisions. Forecast data: CPCB measurements from "Air Quality Data in India (2015–2020)" on Kaggle. The chart shows every sixth hour.</p>
+<p class="note">A research project, not an official warning service; don't use it for health decisions. Data: CPCB measurements from "Air Quality Data in India (2015–2020)" on Kaggle, and from OpenAQ's public archive for 2025–2026. The replay chart shows every sixth hour.</p>
 </section>
 
 <script>
@@ -203,6 +285,116 @@ fetch('data/index.json').then(r=>r.json()).then(j=>{I=j;
  seg('mh','mh',hs,models);seg('ah','ah',hs.slice(1),alerts);
  leak();models();alerts();load()}).catch(()=>$('status').textContent='Could not load the data. If you opened the file directly, start a local web server (see the README).');
 const ro=new ResizeObserver(()=>draw());ro.observe($('chart'));
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
+const cats=[[50,'Good','#3f9b57','#fff'],[100,'Satisfactory','#a3b83a','#1c1c05'],[200,'Moderate','#efc22f','#2b1e00'],[300,'Poor','#ef8a2b','#2b1300'],[400,'Very Poor','#d23b34','#fff'],[1e9,'Severe','#7d1033','#fff']];
+const cat=v=>cats.find(c=>v<=c[0]),none='#b9a9aa';
+const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+const chip=(e,v)=>{const c=v==null?null:cat(v);e.textContent=c?c[1]:'No reading';e.style.background=c?c[2]:none;e.style.color=c?c[3]:'#1c1010'};
+const fmt=(d,o)=>d.toLocaleDateString('en-GB',{timeZone:'UTC',...o}),utc=t=>Date.parse(t+':00Z');
+const H=[1,6,24,72],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const segs=(id,opts,get,set)=>$(id).replaceChildren(...opts.map(([v,t])=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-pressed',get()===v);b.onclick=()=>{set(v);[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x===b))};return b}));
+const get=n=>fetch('data/'+n).then(r=>{if(!r.ok)throw 0;return r.json()});
+
+/* line chart shared by the station panel and the game */
+function plot(g,series,o){const W=g.clientWidth,h=g.clientHeight,L=38,B=24,T=8,{t0,t1}=o;if(!W)return;
+ const vals=[...series.flat().map(p=>p[1]),...(o.pts||[]).flatMap(p=>[p.v,p.hi])].filter(v=>v!=null),top=Math.max(120,...vals)*1.08;
+ const x=t=>L+(t-t0)/(t1-t0)*(W-L-8),y=v=>T+(1-v/top)*(h-T-B);g.setAttribute('viewBox',`0 0 ${W} ${h}`);g.replaceChildren();
+ const st=[50,100,200].find(s=>top/s<=4)||200;for(let v=0;v<top;v+=st)g.append(el('line',{x1:L,x2:W-8,y1:y(v),y2:y(v),stroke:'var(--line)'}),el('text',{x:L-6,y:y(v)+5,'text-anchor':'end'},v));
+ const D=864e5,days=(t1-t0)/D,step=Math.ceil(days/(W/70));let k=0;for(let t=Math.ceil(t0/D)*D;t<t1;t+=D)if(k++%step===0&&x(t)<W-34)g.append(el('text',{x:x(t),y:h-5},fmt(new Date(t),{day:'numeric',month:'short'})));
+ if(o.mark)g.append(el('line',{x1:x(o.mark),x2:x(o.mark),y1:T,y2:h-B,stroke:'var(--soft)','stroke-dasharray':'3 3'}));
+ series.forEach((s,i)=>{let d='',pen=false,last=0;for(const[t,v]of s){if(v==null||(pen&&t-last>(o.gap||4*36e5))){pen=false;if(v==null)continue}d+=(pen?'L':'M')+x(t).toFixed(1)+' '+y(v).toFixed(1);pen=true;last=t}
+  g.append(el('path',{d,fill:'none',stroke:i?'#257de0':'var(--ink)','stroke-width':2,'stroke-linejoin':'round'}))});
+ for(const p of o.pts||[]){if(p.lo!=null)g.append(el('line',{x1:x(p.t),x2:x(p.t),y1:y(p.lo),y2:y(p.hi),stroke:p.c||'var(--key)','stroke-width':6,'stroke-opacity':.3,'stroke-linecap':'round'}));
+  g.append(el('circle',{cx:x(p.t),cy:y(p.v),r:p.r||6,fill:p.c||'var(--key)',stroke:'var(--panel)','stroke-width':2}));if(p.n)g.append(el('text',{x:Math.min(x(p.t)+(p.dx??10),W-4),y:y(p.v)+(p.dy??5),'text-anchor':p.a||(x(p.t)>W-90?'end':'start'),style:'font-weight:700;fill:var(--ink)'},p.n))}}
+
+/* map */
+let M,V,mode='h24',dayI=0,sel=null,timer=null,extra={},dots=[];
+const day=n=>new Date(Date.parse(M.start+'T00:00Z')+n*864e5);
+const val=s=>mode==='day'?s.d[dayI]:mode==='h0'?V[s.id]?.aqi:V[s.id]?.f[mode.slice(1)]?.[0];
+function build(){const g=$('map'),W=g.clientWidth,h=g.clientHeight,la=M.stations.map(s=>s.lat),lo=M.stations.map(s=>s.lon);
+ const a=Math.min(...la)-.8,b=Math.max(...la)+.8,c=Math.min(...lo)-1,d=Math.max(...lo)+1,k=Math.min(W/((d-c)*.92),h/(b-a)),ox=(W-(d-c)*.92*k)/2,oy=(h-(b-a)*k)/2;
+ const X=o=>ox+(o-c)*.92*k,Y=l=>oy+(b-l)*k;g.setAttribute('viewBox',`0 0 ${W} ${h}`);g.replaceChildren();
+ dots=M.stations.map(s=>{const e=el('circle',{cx:X(s.lon),cy:Y(s.lat),r:W<420?6:8,tabindex:-1});e.append(el('title',{}));e.onclick=()=>pick(s.id);return[e,s]});g.append(...dots.map(q=>q[0]));
+ for(const[n,l,o,dx,an]of[['Delhi',28.61,77.2,-20,'end'],['Mumbai',19.07,72.88,-14,'end'],['Kolkata',22.57,88.36,14,'start'],['Bengaluru',12.97,77.59,-14,'end'],['Chennai',13.08,80.27,14,'start'],['Hyderabad',17.39,78.49,14,'start'],['Lucknow',26.85,80.95,14,'start'],['Ahmedabad',23.02,72.57,-12,'end']]){const flip=an==='end'&&X(o)<95;g.append(el('text',{x:X(o)+(flip?16:dx),y:Y(l)+5,class:'city','text-anchor':flip?'start':an},n))}
+ paint()}
+function paint(){for(const[e,s]of dots){const v=val(s);e.setAttribute('fill',v==null?none:cat(v)[2]);e.setAttribute('opacity',v==null?.35:1);e.classList.toggle('sel',s.id===sel);e.firstChild.textContent=s.name+': '+(v??'no reading')}
+ const ds=$('dayr');ds.value=dayI;ds.disabled=mode!=='day';
+ const vs=M.stations.map(val).filter(v=>v!=null).sort((a,b)=>a-b),bad=vs.filter(v=>v>300).length;
+ $('dayl').textContent=(mode==='day'?fmt(day(dayI),{day:'numeric',month:'long',year:'numeric'}):mode==='h0'?'Latest readings':`Forecast ${mode==='h1'?'1 hour':mode.slice(1)+' hours'} ahead`)+(vs.length?`. Median AQI ${vs[vs.length>>1]}; ${bad} of ${vs.length} stations Very Poor or worse`:'. Too few readings this day');detail()}
+function setMode(m){stop();mode=m;segs('mode',modes,()=>mode,setMode);paint()}
+const modes=[['h0','Latest'],['h1','+1 h'],['h6','+6 h'],['h24','+24 h'],['h72','+72 h'],['day','History']];
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+$('play').onclick=()=>{if(timer)return stop();if(!M)return;const n=M.stations[0].d.length;if(mode!=='day')setMode('day');if(dayI>=n-1)dayI=0;$('play').textContent='Pause';timer=setInterval(()=>{if(dayI>=n-1)return stop();dayI++;paint()},still?400:110)};
+$('dayr').oninput=e=>{stop();dayI=+e.target.value;paint()};
+function pick(id){sel=id;$('find').value=id;$('nst').textContent='Loads the latest public readings and scores this forecast against them.';paint()}
+$('find').onchange=e=>pick(e.target.value);
+function detail(){const s=M.stations.find(q=>q.id===sel),L=V[sel];if(!s)return;const v=val(s);$('sn').textContent=s.name;$('sv').textContent=v??'–';chip($('sc'),v);
+ const fc=$('fc');
+ if(mode==='day'){$('sw').textContent='Daily mean AQI. The chart shows 60 days up to this date.';const a=Math.max(0,dayI-60);plot($('st'),[s.d.slice(a,dayI+1).map((q,i)=>[+day(a+i),q])],{t0:+day(a),t1:+day(Math.max(dayI,a+10)),gap:864e5});fc.replaceChildren();$('newer').hidden=$('nst').hidden=true;return}
+ $('newer').hidden=$('nst').hidden=false;
+ if(!L){$('sw').textContent='No recent reading, so there is no forecast.';$('st').replaceChildren();fc.replaceChildren();return}
+ const t=utc(L.t);$('sw').textContent=`Last valid reading: ${fmt(new Date(t),{day:'numeric',month:'long',year:'numeric'})}, ${L.t.slice(11)}. Bars show the 90% range.`;
+ const ex=(extra[sel]||[]).filter(q=>q[0]>t);
+ plot($('st'),[L.past.map((q,i)=>[t-(L.past.length-1-i)*36e5,q]),ex],{t0:t-6*864e5,t1:Math.max(t+78*36e5,...ex.map(q=>q[0])),mark:t,pts:H.filter(h=>L.f[h]).map(h=>({t:t+h*36e5,v:L.f[h][0],lo:L.f[h][1],hi:L.f[h][2],r:mode==='h'+h?8:5}))});
+ fc.replaceChildren(...H.map(h=>{const d=document.createElement('div'),b=document.createElement('b'),q=L.f[h],hit=ex.find(z=>z[0]===t+h*36e5&&z[1]!=null);d.append(`In ${h} h`);b.textContent=q?q[0]:'–';d.append(b,q?`${q[1]}–${q[2]}`:'');if(hit){const i=document.createElement('div');i.textContent='Actual '+hit[1];i.style.fontWeight=700;d.append(i)}return d}))}
+/* CPCB formula, the same as aqi/index.py */
+const LV=[0,50,100,200,300,400,500],BR={'PM2.5':[0,30,60,90,120,250,380],PM10:[0,50,100,250,350,430,510],NO2:[0,40,80,180,280,400,520],SO2:[0,40,80,380,800,1600,2400],CO:[0,1,2,10,17,34,51],O3:[0,50,100,168,208,748,1288]};
+const sub=(p,v)=>{const b=BR[p];if(v>=b[6])return 500;const i=b.findIndex((z,k)=>v<b[k+1]);return LV[i]+(v-b[i])/(b[i+1]-b[i])*(LV[i+1]-LV[i])};
+
+/* newest readings straight from the public archive */
+const code={pm25:['PM2.5',1000],pm10:['PM10',1000],no2:['NO2',500],so2:['SO2',200],co:['CO',50],o3:['O3',500]};
+$('newer').onclick=async()=>{const id=sel,L=V[id],b=$('newer'),n=$('nst');if(!L)return;b.disabled=true;n.textContent='Loading readings…';
+ try{const t=utc(L.t),end=Math.min(Date.now()+864e5,t+14*864e5),raw={};let files=0;
+  await Promise.all(Array.from({length:Math.floor((end-t)/864e5)+3},(_,k)=>new Date(t+(k-2)*864e5)).map(async d=>{const y=d.toISOString().slice(0,10).split('-');
+   const r=await fetch(`https://openaq-data-archive.s3.amazonaws.com/records/csv.gz/locationid=${id}/year=${y[0]}/month=${y[1]}/location-${id}-${y.join('')}.csv.gz`);if(!r.ok)return;files++;
+   const x=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text();
+   for(const l of x.split('\n').slice(1)){const c=l.match(/"([^"]*)"|[^,]+/g)?.map(z=>z.replace(/"/g,''));if(!c||c.length<9)continue;const k=code[c[6]];let v=+c[8];if(!k||!(v>=0))continue;if(c[6]==='co'&&c[7]!=='ppb')v/=1000;if(v>k[1])continue;
+    const h=Math.ceil(utc(c[3].slice(0,16))/36e5);((raw[k[0]]??={})[h]??=[]).push(v)}}));
+  const hr={};for(const p in raw){hr[p]={};for(const h in raw[p])hr[p][h]=raw[p][h].reduce((a,b)=>a+b)/raw[p][h].length}
+  const o=[],h0=t/36e5,h1=Math.max(h0,...Object.values(hr).flatMap(q=>Object.keys(q).map(Number)));
+  for(let h=h0+1;h<=h1;h++){const S={};for(const p in hr){const[w,need]=p==='CO'||p==='O3'?[8,6]:[24,16],a=[];for(let k=0;k<w;k++)if(hr[p][h-k]!=null)a.push(hr[p][h-k]);if(a.length>=need)S[p]=sub(p,a.reduce((x,y)=>x+y)/a.length)}
+   const ks=Object.keys(S);o.push([h*36e5,ks.length>=3&&(S['PM2.5']!=null||S.PM10!=null)?Math.round(Math.max(...Object.values(S))):null])}
+  const got=o.filter(q=>q[1]!=null);extra[id]=o;
+  const done=H.map(h=>[h,o.find(q=>q[0]===t+h*36e5)?.[1]]).filter(q=>q[1]!=null&&L.f[q[0]]),inn=done.filter(([h,v])=>v>=L.f[h][1]&&v<=L.f[h][2]).length;
+  if(id===sel){n.textContent=got.length?`Found ${got.length} newer hours, shown in blue. `+(done.length?`${inn} of ${done.length} forecasts landed inside their range.`:'None of the forecast times has a valid reading yet.'):files?'The archive has no newer valid AQI for this station yet. It usually runs a few days behind.':'No recent files for this station yet.';if(mode!=='day')detail()}
+ }catch{n.textContent='Live readings are blocked here. They work on the GitHub Pages version of this site.'}b.disabled=false};
+get('map.json').then(async m=>{V=await get('live.json');M=m;dayI=m.stations[0].d.length-1;$('dayr').max=dayI;
+ $('find').replaceChildren(...[...m.stations].sort((a,b)=>a.name<b.name?-1:1).map(s=>new Option(s.name,s.id)));
+ $('key').replaceChildren(...cats.map(c=>{const d=document.createElement('span'),i=document.createElement('i');i.style.background=c[2];d.append(i,c[1]);return d}));
+ const w=m.stations.filter(s=>V[s.id]?.f[24]);sel=(w.find(s=>s.name.startsWith('R K Puram'))||w[0]).id;$('find').value=sel;segs('mode',modes,()=>mode,setMode);build();
+ let last=0;const rm=new ResizeObserver(()=>{const W=$('map').clientWidth;if(W!==last){last=W;build()}});rm.observe($('map'))}).catch(()=>$('lead0').textContent='Could not load the map data. If you opened the file directly, start a local web server (see the README).');
+
+/* game */
+let G,gi=0,locked=false,score=[0,0,0];
+function round(show){const r=G[gi],t=utc(r.t),pts=[];$('gt').textContent=`${r.s}, ${fmt(new Date(t),{day:'numeric',month:'long',year:'numeric'})}, ${r.t.slice(11)}`;
+ const g=+$('gg').value;$('gv').textContent=g;
+ if(show)pts.push({t:t+24*36e5,v:r.m,lo:r.lo,hi:r.hi,n:'Model',dx:-12,a:'end',dy:r.m>=r.y?-4:14},{t:t+24*36e5,v:r.y,c:'#257de0',n:'Truth',dx:-12,a:'end',dy:r.m>=r.y?14:-4});
+ pts.push({t:t+24*36e5,v:g,c:'var(--ink)',n:show?'':'You',dx:-12,a:'end'});
+ plot($('gc'),[r.past.map((v,i)=>[t-(r.past.length-1-i)*3*36e5,v])],{t0:t-72*36e5,t1:t+27*36e5,mark:t,pts})}
+$('gg').oninput=()=>{if(G&&!locked)round(false)};
+$('gb').onclick=()=>{if(!G||locked)return;locked=true;$('gb').disabled=true;$('gg').disabled=true;const r=G[gi],a=Math.abs(+$('gg').value-r.y),b=Math.abs(r.m-r.y);score[a<b?0:a>b?1:2]++;
+ $('gr').textContent=`The AQI was ${r.y} (${cat(r.y)[1]}). You were off by ${a}; the model said ${r.m} and was off by ${b}. ${a<b?'You win this round.':a>b?'The model wins this round.':'A tie.'}`;$('gs').textContent=`You ${score[0]}, model ${score[1]}`+(score[2]?`, ties ${score[2]}`:'');round(true)};
+$('gn').onclick=()=>{if(!G)return;gi=(gi+1)%G.length;locked=false;$('gb').disabled=$('gg').disabled=false;$('gr').textContent='';$('gg').value=150;round(false)};
+get('game.json').then(g=>{G=g;gi=Math.floor(Math.random()*g.length);round(false);const rg=new ResizeObserver(()=>round(locked));rg.observe($('gc'))}).catch(()=>$('gt').textContent='Could not load the rounds.');
+
+/* calculator */
+const P0={'PM2.5':[60,380,1],PM10:[120,510,1],NO2:[40,400,1],O3:[45,300,1],CO:[1.2,20,.1],SO2:[12,400,1]},unit=p=>p==='CO'?'mg/m³':'µg/m³';
+$('sls').replaceChildren(...Object.entries(P0).map(([p,[v,m,st]])=>{const d=document.createElement('div');d.className='sl';const l=document.createElement('label'),i=document.createElement('input'),o=document.createElement('output');i.type='range';i.id='c-'+p.replace('.','');i.max=m;i.min=0;i.step=st;i.value=v;l.htmlFor=o.htmlFor=i.id;l.textContent=p;d.append(l,i,o);i.oninput=calc;i.dataset.p=p;return d}));
+function calc(){let best=[-1];for(const d of $('sls').children){const i=d.children[1],p=i.dataset.p,q=sub(p,+i.value);d.children[2].textContent=(+i.value)+' '+unit(p);if(q>best[0])best=[q,p]}
+ $('cv').textContent=Math.round(best[0]);chip($('cc'),best[0]);$('cd').textContent=`${best[1]} sets the AQI. Lowering any other pollutant would not change it.`}
+const pre={'Clean monsoon day':[15,35,12,25,.5,6],'Traffic rush':[55,110,150,30,2.4,14],'Dust storm':[70,460,25,50,1,12],'Winter smog':[290,420,90,20,3,18]};
+$('presets').replaceChildren(...Object.entries(pre).map(([n,v])=>{const b=document.createElement('button');b.type='button';b.className='btn alt';b.textContent=n;b.onclick=()=>{[...$('sls').children].forEach((d,k)=>d.children[1].value=v[k]);calc()};return b}));calc();
+
+/* then and now */
+let eh=24;const nm=[['Persistence','No change'],['Frozen 2015-18','Trained 2015–18'],['Retrained 2025-26','Trained 2025–26'],['+ weather','With weather'],['+ weather + upwind','With upwind air'],['Hybrid (full)','Two-model average']];
+get('recent.json').then(R=>{const go=()=>{const r=nm.map(([k,n])=>[n,R.models.find(q=>q.horizon===eh&&q.model===k).MAE,k==='Frozen 2015-18']),mx=Math.max(...r.map(q=>q[1])),h=$('erabars');
+ h.replaceChildren(...r.map(([n,v,on])=>{const d=document.createElement('div');d.className='bar'+(on?' on':'');const a=document.createElement('span'),i=document.createElement('i'),b=document.createElement('b');a.textContent=n;i.style.width=v/mx*100+'%';b.textContent=v.toFixed(eh===1?2:1);d.append(a,i,b);return d}));
+ $('en').textContent=`Against "no change", the old model cuts error by ${Math.round((1-r[1][1]/r[0][1])*100)}% and the newly trained one by ${Math.round((1-r[2][1]/r[0][1])*100)}%.`};
+ segs('eh',H.map(h=>[h,h+' h']),()=>eh,v=>{eh=v;go()});go()}).catch(()=>{});
 }
 </script>
 </body>

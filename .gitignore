@@ -1,5 +1,6 @@
 data/*
 !data/README.md
+!data/recent_stations.json
 __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/

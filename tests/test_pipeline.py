@@ -6,7 +6,9 @@ from aqi.config import HORIZONS, POLLUTANTS, TEST_START, TRAIN_END
 from aqi.conformal import adaptive_offsets, conformal_quantile, hour_index
 from aqi.features import add_calendar, bucketize, build_features, feature_columns
 from aqi.gate import global_weights
+from aqi.index import cpcb_aqi
 from aqi.online import online_combine
+from aqi.recent import GASES, base_features, clean, spatial_features
 from aqi.metrics import block_bootstrap_diff
 from aqi.splits import split_masks
 
@@ -114,3 +116,49 @@ def test_online_combine_respects_delay_and_learns():
     y2 = y.copy(); y2[1500:] += 500                                   # change the future only
     p2, _ = online_combine(y2, P, g, hour, h, **kw)
     assert np.array_equal(p[:1500 + h], p2[:1500 + h])
+
+
+def _grid(n=400, k=4, seed=0):
+    rng = np.random.default_rng(seed)
+    t = pd.date_range("2025-03-01", periods=n, freq="h")
+    T = {v: pd.DataFrame(rng.gamma(3, 30, (n, k)), t) for v in ("aqi", "PM2.5")}
+    T.update(ws=pd.DataFrame(rng.uniform(1, 3, (n, k)), t), wd=pd.DataFrame(rng.uniform(0, 360, (n, k)), t),
+             temp=pd.DataFrame(25., t, range(k)), rh=pd.DataFrame(50., t, range(k)))
+    return T, [28.6, 28.6, 28.8, 28.4], [77.2, 77.5, 77.2, 77.2]
+
+
+def test_upwind_picks_the_station_the_wind_comes_from():
+    T, lat, lon = _grid()
+    T["wd"][:] = 90.0                                        # wind from the east
+    F = spatial_features(T, lat, lon)
+    assert np.allclose(F["up_aqi"][0], T["aqi"][1], rtol=.01) # station 1 lies due east of 0
+    T["wd"][:] = 0.0                                         # from the north
+    assert np.allclose(spatial_features(T, lat, lon)["up_aqi"][0], T["aqi"][2], rtol=.01)
+
+
+def test_recent_features_ignore_the_future():
+    T, lat, lon = _grid()
+    bad = {k: v.copy() for k, v in T.items()}
+    for v in bad.values():
+        v.iloc[200:] = 77.0
+    a, b = spatial_features(T, lat, lon), spatial_features(bad, lat, lon)
+    for k in a:
+        pd.testing.assert_frame_equal(a[k].iloc[:200], b[k].iloc[:200])
+    g = pd.DataFrame(np.random.default_rng(1).gamma(3, 20, (400, 7)), T["aqi"].index, GASES)
+    h = g.copy(); h.iloc[200:] = 500.0
+    pd.testing.assert_frame_equal(base_features(g).iloc[:200], base_features(h).iloc[:200])
+
+
+def test_cpcb_index_known_values():
+    t = pd.date_range("2025-01-01", periods=30, freq="h")
+    g = pd.DataFrame({"PM2.5": 90.0, "PM10": 100.0, "NO2": 40.0}, t)
+    a = cpcb_aqi(g)
+    assert a.iloc[-1] == pytest.approx(200) and a.iloc[:15].isna().all()
+    assert cpcb_aqi(g.assign(**{"PM2.5": 900.0})).iloc[-1] == 500
+
+
+def test_co_units_are_reconciled():
+    t = pd.Timestamp("2026-12-01")
+    r = pd.DataFrame({"location_id": 1, "Datetime": [t, t + pd.Timedelta("1h")], "parameter": "co",
+                      "units": ["ppb", "µg/m³"], "value": [0.8, 800.0]})
+    assert clean(r)["CO"].tolist() == [0.8, 0.8]

@@ -23,6 +23,18 @@ ab = pd.read_csv(R / "ablation_h24.csv").set_index("variant")
 on = {h: json.loads((R / f"online_h{h}.json").read_text()) for h in (1, 6, 24, 72)}
 info = {h: json.loads((R / f"info_h{h}.json").read_text())["n"] for h in (1, 6, 24, 72)}
 H = (1, 6, 24, 72)
+cat = lambda name: pd.concat([pd.read_csv(R / f"recent_{name}_h{h}.csv") for h in H])
+rp = cat("point").set_index(["horizon", "model"])
+rs = cat("significance").set_index(["horizon", "A", "B"])
+ri = cat("interval").set_index(["horizon", "model", "margin"])
+rn = json.loads((R / "recent_info_h24.json").read_text())
+fc = json.loads((R / "aqi_formula_check.json").read_text())
+FZ, RT, WX, UP, NN, HF = "Frozen 2015-18", "Retrained 2025-26", "+ weather", "+ weather + upwind", "Wide & Deep (full)", "Hybrid (full)"
+rsk = lambda h, m: 1 - rp.loc[(h, m), "MAE"] / rp.loc[(h, "Persistence"), "MAE"]
+rng = lambda v: f"{100 * min(v):.0f}–{100 * max(v):.0f}%"
+def ci(h, a, b):
+    x = rs.loc[(h, a, b)]
+    return f"{x['diff']:+.2f} ({x.low:+.2f} to {x.high:+.2f})".replace("-", "−")
 A, W, L, P_, G = "Equal average", "Wide & Deep", "LightGBM", "Persistence", "Regime gate"
 leak = lambda b, s, m="Hybrid", c="R2": lk.loc[(m, b, s), c]
 look = lk.loc["Bucket lookup table (no sensors)"].iloc[0]
@@ -117,19 +129,17 @@ para("Beyond Traditional Forecasting: Leakage-Free, Regime-Adaptive Air Quality 
      "Hybrid Neural and Boosting Models", AL.LEFT, 22, True, 14)
 para("Abstract", size=11, bold=True, after=2)
 worst_a, worst_s = gap.loc[(24, "category", "Adaptive, regime"), "max"], gap.loc[(24, "category", "Static, pooled"), "max"]
-para(f"Machine learning studies of the Air Quality Index (AQI) often report R² above 0.9, but such scores can reflect the "
-     f"evaluation design rather than forecasting skill. We re-examine a hybrid Wide & Deep and LightGBM model for India, built from a dataset of 2.59 million "
-     f"hourly station records. Its AQI category input is computed from the target: a lookup table on that input alone, "
-     f"with no sensor data, reaches R² = {look.R2:.2f}. Without it, the hybrid falls from {leak(True, 'random'):.2f} to "
-     f"{leak(False, 'random'):.2f}, and to {leak(False, 'chronological'):.2f} on later dates. We then define a forecasting task 1 to 72 hours "
-     f"ahead with purged chronological splits and a full test year that includes the COVID-19 lockdown and 32 stations absent from training. "
+para(f"Studies of Air Quality Index (AQI) prediction often report R² above 0.9, but such scores can reflect the evaluation design rather than "
+     f"forecasting skill. We re-examine a hybrid Wide & Deep and LightGBM model for India. Its AQI category input is computed from the target: a lookup "
+     f"table on that input alone reaches R² = {look.R2:.2f}. Without it, the hybrid falls from {leak(True, 'random'):.2f} to {leak(False, 'random'):.2f}, and to "
+     f"{leak(False, 'chronological'):.2f} on later dates. We then forecast 1 to 72 hours ahead with purged chronological splits and a full test year (July 2019 to June 2020). "
      f"An equal-weight hybrid lowers mean absolute error against persistence by {pc(pt.loc[(6, A), 'skill_vs_persistence'])} at 6 h and "
-     f"{pc(pt.loc[(24, A), 'skill_vs_persistence'])} at 24 h. We propose delay-aware regime-adaptive conformal intervals, which learn only from outcomes "
-     f"already observed and keep 24 h coverage within {100 * worst_a:.1f} percentage points of the 90% target in every AQI category, against "
-     f"{100 * worst_s:.1f} for a single static margin. A calibrated alert rule detects {pc(al.loc[(24, 'Static 80 % rule'), 'detected'])} of transitions "
-     f"into Very Poor air one day ahead, against {pc(al.loc[(24, 'Forecast above 300'), 'detected'])} when the forecast is simply compared with the "
-     f"category limit, at the cost of lower precision. A learned gate and online re-weighting gave no consistent gain over the equal average.", size=11)
-para("Keywords: air quality index, data leakage, conformal prediction, distribution shift, hybrid models, early warning", size=11, after=12)
+     f"{pc(pt.loc[(24, A), 'skill_vs_persistence'])} at 24 h. Delay-aware, regime-adaptive conformal intervals keep 24 h coverage within {100 * worst_a:.1f} percentage points of the 90% "
+     f"target in every AQI category, against {100 * worst_s:.1f} for a single static margin. A calibrated alert rule detects {pc(al.loc[(24, 'Static 80 % rule'), 'detected'])} of transitions into Very Poor "
+     f"air one day ahead, at {pc(al.loc[(24, 'Static 80 % rule'), 'precision'])} precision. Finally, we compute the AQI from public readings at 215 stations for February 2025 to December 2026 and test there "
+     f"a LightGBM model trained only on 2015–2018. On July to December 2026 it still lowers 24 h error by {pc(rsk(24, FZ))} against persistence, close to the {pc(rsk(24, RT))} of a model trained on recent data. "
+     f"Weather and upwind-neighbour inputs add at most small gains.", size=11)
+para("Keywords: air quality index, data leakage, conformal prediction, distribution shift, hybrid models, model ageing, early warning", size=11, after=12)
 
 h1("1. Introduction")
 para("Air pollution is one of the most serious risks to urban health in India, driven by industry, traffic, biomass burning and winter weather "
@@ -146,6 +156,8 @@ for t in ("A leakage audit that rebuilds the original experiment and measures ho
           "Delay-aware regime-adaptive conformal intervals: a lightweight online rule that keeps a separate margin for each AQI category and "
           "updates it only with outcomes that have already arrived.",
           "An alert rule for Very Poor air whose detection rate is set in advance on calibration data.",
+          "A test of model ageing: a model trained on 2015–2018 is applied unchanged to 2026 and compared with models trained on recent data, with weather and "
+          "wind-direction inputs added.",
           "A controlled comparison of fixed, gated and online model combination, including the negative results."):
     p = para(t, after=3)
     p.style = d.styles["List Paragraph"]
@@ -165,7 +177,7 @@ para("Tabular and hybrid models. Wide & Deep networks combine memorisation throu
      "method for tabular data[31]. We keep both as base models.")
 para("Uncertainty. Conformalised quantile regression turns quantile forecasts into intervals with finite-sample coverage when data are exchangeable[32]. Adaptive conformal inference drops "
      "that assumption by updating the error level online[33], and conformal PID control tracks the score quantile directly[34]. Online conformal methods have also been studied for multi-step "
-     "forecasts, where outcomes arrive late[35]. Our interval method builds on this work. Its specific addition is to combine quantile tracking, a separate margin per AQI category and a strict "
+     "forecasts, where outcomes arrive late[35]. Conformal intervals have already been added to spatio-temporal models of pollutants at Delhi stations[37] and to graph-based support vector regression[38], so conformal prediction for Indian air quality is not new in itself. Our interval method builds on this work. Its specific addition is to combine quantile tracking, a separate margin per AQI category and a strict "
      "feedback delay, evaluated on pollution data under real distribution shift. Related risk-control methods motivate the alert rule[36].")
 
 h1("3. Data")
@@ -283,18 +295,50 @@ para(f"Pollutant inputs and AQI history each lower MAE by about one point. Train
      f"{ab.loc['Predict level, not change', 'MAE']:.2f} against {f:.2f}). We did not change the model afterwards, because that would select it on the test set.")
 figure("shap_importance.png", "Figure 5: Most influential LightGBM inputs by horizon (share of mean absolute SHAP value).")
 
+h2("5.8 Does the 2015–2018 model still work in 2026?")
+para(f"The Kaggle data end in 2020. For the present situation we downloaded readings from 219 Central Pollution Control Board stations between 19 February 2025 and 24 December 2026 from the public OpenAQ archive[39]. "
+     f"The archive holds concentrations but no AQI, so we computed it with the official formula: 24 h means, 8 h means for CO and O₃, at least three pollutants including PM2.5 or PM10, and a cap of 500[40]. On {fc['hours'] / 1e6:.1f} million hours of the older "
+     f"file, where a published AQI exists, our values correlate at {fc['correlation']:.2f} with it, with a median difference of {fc['median_abs_diff']:.1f} and a mean difference of {fc['mean_abs_diff']:.1f} points. After removing "
+     "impossible values and sensors stuck for a day or more, 215 stations have at least half a year of valid AQI.")
+para("Units needed care. Until December 2026 the archive labelled the gases as ppb, and then switched to µg/m³. At the stations with both labels the typical NO₂ and SO₂ values did not change, so we treat the older label as wrong. "
+     "CO changed by a factor of about 1,000 and was converted.")
+para(f"Every model in this section uses the same inputs, computed the same way in both periods: seven pollutants, AQI history and the calendar. The frozen model is trained on 2015–2018 and never sees recent data. The retrained model uses "
+     f"February 2025 to March 2026, with half of the hours drawn at random so that both training sets are of similar size ({rn['old_train']:,} and {rn['train']:,} rows). Alternate blocks of April to June 2026 serve for early stopping and "
+     f"calibration, and July to 24 December 2026 is the test period ({rn['test']:,} rows at 24 h). We then add weather measured at the stations, and an upwind term: the mean AQI and PM2.5 of stations within 150 km, "
+     "weighted by distance and by how closely each lies in the direction the wind comes from. Only weather observed at the forecast origin is used. Results are for one random seed.")
+rm = {"Persistence": "Persistence", FZ: "LightGBM, trained 2015–2018 (frozen)", RT: "LightGBM, trained 2025–2026", WX: "  + weather", UP: "  + weather + upwind neighbours", NN: "Wide & Deep, all inputs", HF: "Hybrid, all inputs"}
+table("Table 8: Test MAE (R²), July to December 2026.", ["Model", *[f"{h} h" for h in H]],
+      [[n, *[f"{rp.loc[(h, m), 'MAE']:.2f} ({rp.loc[(h, m), 'R2']:.3f})" for h in H]] for m, n in rm.items()], [2.5, 1.0, 1.05, 1.05, 1.05])
+table("Table 9: Change in MAE between models, with 95% intervals. Negative values favour the first model.", ["Comparison", *[f"{h} h" for h in H]],
+      [[n, *[ci(h, a, b) for h in H]] for n, a, b in (("Frozen vs persistence", FZ, "Persistence"), ("Retrained vs frozen", RT, FZ), ("Adding weather", WX, RT), ("Adding upwind", UP, WX), ("Hybrid vs frozen", HF, FZ))],
+      [1.35, 1.3, 1.3, 1.3, 1.3])
+para(f"The frozen model beats persistence at every horizon, by {rng([rsk(h, FZ) for h in H])}, although its training data ended seven and a half years before the test began. Retraining on recent data gives a small gain at 1 and 6 h "
+     f"({-rs.loc[(1, RT, FZ), 'diff']:.2f} and {-rs.loc[(6, RT, FZ), 'diff']:.2f} points) and no clear gain at 24 or 72 h. Weather lowers error by {-rs.loc[(24, WX, RT), 'diff']:.2f} points at 24 h, slightly raises it at 1 h, and makes no clear difference at 6 or 72 h. "
+     f"The upwind term adds {-rs.loc[(6, UP, WX), 'diff']:.2f} points or less at 1 and 6 h and nothing clear beyond. The hybrid with all inputs is the most accurate at 1, 6 and 24 h; at 72 h it is not clearly better than the frozen model. "
+     "Persistence is again a demanding reference: at 1 h it already reaches R² = " + f"{rp.loc[(1, 'Persistence'), 'R2']:.3f}.")
+figure("then_and_now.png", "Figure 6: Reduction in MAE relative to persistence on July to December 2026.", 5.6)
+table("Table 10: 90% intervals on July to December 2026. Worst gap is the largest coverage error in any AQI category, in percentage points.",
+      ["Model and margin", "24 h coverage", "24 h Winkler", "24 h worst gap", "72 h coverage", "72 h Winkler", "72 h worst gap"],
+      [[f"{m}, {g}", *[x for h in (24, 72) for x in (pc(ri.loc[(h, m, g), "coverage"], 1), f"{ri.loc[(h, m, g), 'winkler']:.1f}", f"{100 * ri.loc[(h, m, g), 'worst_category_gap']:.1f}")]]
+       for m in ("Frozen", "Retrained") for g in ("static", "adaptive")], [1.5, .8, .8, .8, .8, .8, .8])
+para(f"The adaptive rule lowers the Winkler score in every case and brings overall coverage closer to 90%. For the retrained model at 72 h it cuts the worst category gap from {100 * ri.loc[(72, 'Retrained', 'static'), 'worst_category_gap']:.1f} to "
+     f"{100 * ri.loc[(72, 'Retrained', 'adaptive'), 'worst_category_gap']:.1f} points. It is not a full remedy: for the frozen model at 72 h the worst gap grows from {100 * ri.loc[(72, 'Frozen', 'static'), 'worst_category_gap']:.1f} to {100 * ri.loc[(72, 'Frozen', 'adaptive'), 'worst_category_gap']:.1f} points, "
+     f"and at 24 h gaps of {100 * ri.loc[(24, 'Retrained', 'adaptive'), 'worst_category_gap']:.1f} and {100 * ri.loc[(24, 'Frozen', 'adaptive'), 'worst_category_gap']:.1f} points remain, larger than the {100 * worst_a:.1f} points found in Section 5.5.")
+
 h1("6. Discussion and limitations")
 para("The audit shows that a small oversight can turn a moderate model into an apparently excellent one, and that a very simple reference, here a lookup table, can expose it. We suggest that AQI studies report "
      "persistence, test on later dates, and check whether any input is computed from the target. We do not compare our error values with those of other papers, because they use different cities, periods and tasks.")
-para("Several limits remain. The dataset has no weather or traffic variables, and weather forecasts would be likely to help most at 24 to 72 h. Neighbours are defined by state because coordinates are not in the file. The data contain AQI values "
+para("Several limits remain. Neither dataset has traffic or emission variables, and the weather inputs of Section 5.8 are observations, not forecasts, which would be likely to help most at 24 to 72 h. The recent test covers July to December only, has one seed, and rests on an AQI we computed; readings between 2020 and 2025 are too sparse in the archive to show how skill changed in between. The stations also differ between periods, so error values in Sections 5.2 and 5.8 should not be compared directly. In the older file, neighbours are defined by state because it has no coordinates. It also contains AQI values "
      "up to 3,133, well above the usual 500 ceiling; we kept them as recorded. The adaptive method has long-run coverage behaviour but no exact guarantee for each hour, station or category. "
-     "Finally, the study is a historical replay of data ending in 2020, not a live deployment.")
+     "The alert rule was not re-tested on recent data. Finally, the study replays past data and is not a live warning service.")
 h1("7. Conclusion")
 para("After removing target leakage and testing on a future year, AQI forecasting for India is harder than the earlier version of this work suggested, but useful skill remains. An equal average of a Wide & Deep network and LightGBM "
      f"beats persistence at every horizon, including at stations never seen in training. The proposed delay-aware regime-adaptive intervals stay close to their stated coverage in every AQI category, and a calibrated alert rule reaches "
-     "its detection target without retraining. More complex combination schemes did not earn their complexity. Adding weather forecasts and running the system live are the most important next steps.")
+     "its detection target without retraining. More complex combination schemes did not earn their complexity. A model trained on 2015–2018 still beats persistence in 2026 at every horizon, which suggests that the short-term behaviour of the AQI has stayed stable even as stations and pollution levels changed. Adding weather forecasts and a longer live trial are the most important next steps.")
 h1("Data and code availability")
-para("Data: Kaggle, Air Quality Data in India (2015–2020)[26]. Code, results and an interactive replay of the forecasts: https://github.com/yuktamore17/BDA-YUKTA-.")
+para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], and the OpenAQ public archive for 2025–2026[39]. Code, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-.")
+h1("Declarations")
+para("[Authors to complete before submission: author names, affiliations and contributions; funding; competing interests; and use of AI tools in the analysis and writing, as the journal requires.]")
 
 h1("References")
 refs = [re.sub(r"^\d+\.\s*", "", r) for r in refs]
@@ -302,9 +346,9 @@ assert len(refs) == 28, len(refs)
 fix = {
     4: "Kumari, S. et al. Next-generation air quality management: unveiling advanced techniques for monitoring and controlling pollution. Aerosol Science and Engineering (2025) doi:10.1007/S41810-024-00281-1.",
     5: "Ansari, A. & Quaff, A. R. Data-driven analysis and predictive modelling of hourly Air Quality Index (AQI) using deep learning techniques: a case study of Azamgarh, India. Theoretical and Applied Climatology 156, 74 (2025).",
-    6: "Agbehadji, I. E. & Obagbuwa, I. C. Systematic review of machine learning and deep learning techniques for spatiotemporal air quality prediction. Atmosphere (2024).",
-    8: "Wu, X., Gu, X. & See, K. W. ADNNet: attention-based deep neural network for Air Quality Index prediction. Expert Systems with Applications (2024).",
-    9: "Zhang, Z., Zhang, S., Chen, C. & Yuan, J. A systematic survey of air quality prediction based on deep learning. Alexandria Engineering Journal (2024).",
+    6: "Agbehadji, I. E. & Obagbuwa, I. C. Systematic review of machine learning and deep learning techniques for spatiotemporal air quality prediction. Atmosphere 15, 1352 (2024).",
+    8: "Wu, X., Gu, X. & See, K. W. ADNNet: attention-based deep neural network for Air Quality Index prediction. Expert Systems with Applications (2024) doi:10.1016/j.eswa.2024.125128.",
+    9: "Zhang, Z., Zhang, S., Chen, C. & Yuan, J. A systematic survey of air quality prediction based on deep learning. Alexandria Engineering Journal 93, 128–141 (2024).",
     10: "Mishra, A. & Gupta, Y. Comparative analysis of Air Quality Index prediction using deep learning algorithms. Spatial Information Research 32, 63–72 (2024).",
     11: "Ahmed, A. A. M. et al. An advanced deep learning predictive model for air quality index forecasting with remote satellite-derived hydro-climatological variables. Science of the Total Environment (2024).",
     12: "Barthwal, A. & Goel, A. K. Advancing air quality prediction models in urban India: a deep learning approach integrating DCNN and LSTM architectures for AQI time-series classification. Modeling Earth Systems and Environment 10, 2935–2955 (2024).",
@@ -322,6 +366,11 @@ refs += ["Kapoor, S. & Narayanan, A. Leakage and the reproducibility crisis in m
          "Angelopoulos, A. N., Candès, E. & Tibshirani, R. J. Conformal PID control for time series prediction. Advances in Neural Information Processing Systems 36 (2023).",
          "Wang, X. & Hyndman, R. J. Online conformal inference for multi-step time series forecasting. arXiv:2410.13115 (2024).",
          "Angelopoulos, A. N., Bates, S., Fisch, A., Lei, L. & Schuster, T. Conformal risk control. International Conference on Learning Representations (2024)."]
+refs += ["Panja, M., Chakraborty, T., Biswas, A. & Deb, S. E-STGCN: extreme spatiotemporal graph convolutional networks for air quality forecasting. arXiv:2411.12258 (2024).",
+         "Jahan, N., Navas T, M., Chakraborty, T. & Panja, M. GraphSVR: a graph convolutional support vector regression framework for robust spatiotemporal air pollution forecasting. arXiv:2605.03795 (2026).",
+         "OpenAQ. OpenAQ data archive. https://registry.opendata.aws/openaq/ (accessed December 2026).",
+         "Central Pollution Control Board. National Air Quality Index. Control of Urban Pollution Series CUPS/82/2014-15 (2014)."]
+refs = [t.replace("Atmosphere 2024, Vol. 15, Page 418 15, 418", "Atmosphere 15, 418").replace("J Big Data 11, 1–38", "J Big Data 11, 71") for t in refs]
 cited = []                                        # keep cited works only, numbered by first use
 runs = [r for p in d.paragraphs for r in p.runs if r.font.superscript]
 for r in runs:

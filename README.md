@@ -1,6 +1,6 @@
 # Air quality forecasting for India: leak-free, multi-horizon, with ranges that adapt
 
-Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
+Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on 215 stations with data up to 24 December 2026. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
 - **Paper:** [`paper/Leakage_Free_AQI_Forecasting.docx`](paper/Leakage_Free_AQI_Forecasting.docx)
 - **Interactive website:** [`docs/`](docs/) (see [Website](#website))
@@ -24,8 +24,9 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 1. **Leakage audit** that measures the effect of each shortcut.
 2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
 3. **Delay-aware, regime-adaptive prediction ranges.** Each AQI category has its own margin, which updates online using only outcomes that have already arrived ([`aqi/conformal.py`](aqi/conformal.py)).
-4. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
-5. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
+4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
+5. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
+6. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
 
 ## Results on the test year
 
@@ -51,16 +52,37 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 
 **Alerts, 24 h ahead.** Setting the alert level on 2019 calibration data raises detection from 21% to 83% (target 80%). Precision falls from 60% to 24%, so there are more false alarms.
 
+## Does it still work today?
+
+Yes. Mean absolute error on July to 24 December 2026; lower is better.
+
+| Model | 1 h | 6 h | 24 h | 72 h |
+|---|---|---|---|---|
+| Persistence (no change) | 1.98 | 9.78 | 25.85 | 39.10 |
+| **LightGBM trained on 2015–2018, never updated** | 1.31 | 7.61 | 23.50 | 35.56 |
+| LightGBM trained on 2025–2026 | 1.29 | 7.47 | 23.35 | 35.71 |
+| + weather | 1.31 | 7.47 | 23.13 | 35.28 |
+| + weather + upwind stations | 1.30 | 7.43 | 23.10 | 35.11 |
+| Hybrid, all inputs | 1.24 | 7.30 | 22.92 | 35.29 |
+
+![Then and now](results/figures/then_and_now.png)
+
+The AQI here is computed from concentrations with the official formula, because the public archive does not include it. These errors should not be compared directly with the 2019–2020 table: the stations and the pollution levels differ.
+
+For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 20 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
+
 ### What did not work
 
 - A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
 - Adaptive alert thresholds raised more alerts without a better trade-off.
+- The upwind-neighbour input gave no clear gain at 24 and 72 h.
 - State-neighbour and calendar features slightly *hurt* LightGBM at 24 h.
 
 ## Limits
 
-- This is a replay of historical data, not a live service. Do not use it for health decisions.
-- There are no weather or traffic inputs.
+- This is a research project, not a warning service. Do not use it for health decisions.
+- There are no traffic inputs, and weather is observed, not forecast.
+- The 2026 test covers July to December only and uses one random seed.
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
 
@@ -87,12 +109,19 @@ python scripts/06_report.py
 for h in 1 6 24 72; do python scripts/07_online.py --horizon $h; done
 python scripts/08_alerts.py
 python scripts/09_build_site.py
+# recent data: downloads about 150,000 small files
+python scripts/10_fetch_recent.py
+python scripts/11_recent_features.py
+for h in 1 6 24 72; do python scripts/12_recent_forecast.py --horizon $h; done
+python scripts/13_build_live_site.py
 python paper/build_paper.py path/to/original_manuscript.docx paper/Leakage_Free_AQI_Forecasting.docx
 ```
 
 The last command uses the first manuscript, which is not in this repository, as its page template. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
 
 ## Website
+
+An animated station map with forecasts, a "beat the model" game, an AQI calculator, and a replay of the 2019–2020 test year. The forecasts are saved files made from data up to 24 December 2026; the **Check for newer readings** button loads newer measurements and scores them. To make new forecasts, rerun scripts 10 to 13.
 
 View it on your computer:
 
