@@ -107,12 +107,15 @@ class Linear(keras.Model):
 
 
 class Conv(keras.Model):
-    """Temporal convolutional network: residual blocks of dilated causal convolutions."""
+    """Temporal convolutional network: residual blocks of causal convolutions with dilation 1, 2, 4, ... 64.
+
+    Only the last output is used. It depends on every 2^k-th hour at block k, so each block keeps
+    every second step and needs no dilation. The result is the same and takes far less time."""
 
     def __init__(self, width=32):
         super().__init__()
         self.inp, self.w = L.Dense(width), width
-        self.conv = [L.Conv1D(width, 3, dilation_rate=2 ** k, padding="causal", activation="relu") for k in range(7)]
+        self.conv = [L.Conv1D(width, 3, padding="causal", activation="relu") for _ in range(7)]
         self.norm = [L.LayerNormalization() for _ in range(7)]
         self.drop, self.cal = L.Dropout(.1), L.Dense(width)
         self.mix = L.Dense(D, activation="gelu")
@@ -124,6 +127,7 @@ class Conv(keras.Model):
         z = self.inp(K.reshape(x, (B * N, HIST, V)))
         for conv, norm in zip(self.conv, self.norm):
             z = z + self.drop(conv(norm(z)), training=training)
+            z = z[:, (z.shape[1] - 1) % 2::2]
         z = self.mix(K.reshape(z[:, -1], (B, N, self.w)) + self.cal(c)[:, None])
         return self.delta(z), self.logit(z)
 
