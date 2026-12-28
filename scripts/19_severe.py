@@ -46,7 +46,7 @@ def load(period, h):
     return meta, X, y, {k: np.flatnonzero(v & np.isfinite(y)) for k, v in M.items()}, cur
 
 
-def main(period, h, seeds):
+def main(period, h, seeds, raw_only=False):
     t0 = time.time()
     meta, X, y, M, cur = load(period, h)
     tr, ga, ca, te = (M[k] for k in ("train", "gate", "calib", "test"))
@@ -75,6 +75,8 @@ def main(period, h, seeds):
             m = classifier(X[cols].iloc[tr], event[tr], X[cols].iloc[ga], event[ga], SEED + s)
             add(name, *(m.predict(X[cols].iloc[i], raw_score=True) for i in (ca, te)))
             print(f"{name} seed {s} rounds {m.best_iteration_} {time.time() - t0:.0f}s", flush=True)
+        if raw_only:
+            continue
         # weighted point forecast: weight chosen by calibrated Brier score on the calibration blocks
         best = None
         for w in WEIGHTS:
@@ -90,6 +92,17 @@ def main(period, h, seeds):
         add("Weighted point forecast", *best[2:])
         point.setdefault("Weighted point forecast", []).append(np.maximum(0, best[3]))
         print(f"weights {chosen} {time.time() - t0:.0f}s", flush=True)
+
+    # raw scores of every seed, for the follow-up analysis
+    raw = pd.concat([meta.iloc[i].assign(part=k, y=y[i], aqi=now[i]) for k, i in (("calib", ca), ("test", te))], ignore_index=True)
+    if period == 2026:
+        raw["hpbl"] = X["gfs_hpbl"].to_numpy()[np.r_[ca, te]]
+    for name, runs in S.items():
+        for s, (a, b) in enumerate(runs):
+            raw[f"{name}|{s}"] = np.r_[a, b].astype("float32")
+    raw.to_parquet(f"data/severe_raw_{period}_h{h}.parquet", index=False)
+    if raw_only:
+        return
 
     # alert budget: what the paper's calibrated rule fires on the same test hours
     a, b = S["Current hybrid forecast"][0]
@@ -129,5 +142,6 @@ if __name__ == "__main__":
     ap.add_argument("--period", type=int, choices=(2019, 2026), required=True)
     ap.add_argument("--horizon", type=int, required=True)
     ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--raw-only", action="store_true", help="only write data/severe_raw_*.parquet, without the weighted forecast")
     a = ap.parse_args()
-    main(a.period, a.horizon, a.seeds)
+    main(a.period, a.horizon, a.seeds, a.raw_only)

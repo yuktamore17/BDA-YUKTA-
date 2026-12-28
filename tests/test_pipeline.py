@@ -1,3 +1,7 @@
+import importlib
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,6 +16,8 @@ from aqi.recent import GASES, base_features, clean, spatial_features
 from aqi.metrics import block_bootstrap_diff
 from aqi.severe import gfs_windows, region_shares
 from aqi.splits import split_masks
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
 
 def toy(n=600, stations=("DL001", "DL002", "KA001")):
@@ -193,3 +199,18 @@ def test_region_share_leaves_out_the_station_itself():
     m = pd.DataFrame({"Datetime": pd.Timestamp("2026-01-01"), "StationId": ["a", "b", "c"]})
     r = region_shares(m, np.array([350., 100., 250.]), np.ones((3, 3)))
     assert r["reg300"].tolist() == [0, .5, .5] and r["reg200"].tolist() == [.5, 1, .5]
+
+
+def test_rolling_map_ignores_outcomes_that_have_not_arrived():
+    f = importlib.import_module("21_severe_followup")
+    rng = np.random.default_rng(0)
+    t = pd.date_range("2026-01-01", periods=24 * 100, freq="h").to_numpy()
+    part = np.where(np.arange(len(t)) < 480, "calib", "test")
+    s = rng.normal(size=len(t))
+    e = (s + rng.normal(size=len(t)) > 1).astype(float)
+    p = f.rolling(s, e, t, part, 24)
+    cut = 480 + 168 * 6                                       # first hour of a refit week
+    e2 = e.copy()
+    e2[cut - 24 + 1:] = 1 - e2[cut - 24 + 1:]                  # these outcomes are still unknown at that hour
+    q = f.rolling(s, e2, t, part, 24)
+    assert np.isfinite(p[480:]).all() and np.array_equal(p[480:cut + 168], q[480:cut + 168])
