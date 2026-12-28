@@ -214,3 +214,25 @@ def test_rolling_map_ignores_outcomes_that_have_not_arrived():
     e2[cut - 24 + 1:] = 1 - e2[cut - 24 + 1:]                  # these outcomes are still unknown at that hour
     q = f.rolling(s, e2, t, part, 24)
     assert np.isfinite(p[480:]).all() and np.array_equal(p[480:cut + 168], q[480:cut + 168])
+
+
+def test_brier_split_adds_up_and_base_rate_shift_is_exact():
+    from aqi.severe import murphy, shift_base_rate
+    rng = np.random.default_rng(0)
+    p = np.repeat(np.linspace(.05, .95, 20), 500)
+    e = (rng.random(len(p)) < p).astype(float)
+    m = murphy(p, e)
+    assert abs(m["reliability"] - m["resolution"] + m["uncertainty"] - ((p - e) ** 2).mean()) < 1e-9
+    x = np.linspace(-3, 3, 9)                                    # two normal classes: the posterior is known for any base rate
+    post = lambda a: 1 / (1 + (1 - a) / a * np.exp(.5 - x))
+    assert np.allclose(shift_base_rate(post(.03), .03, .2), post(.2))
+
+
+def test_winter_parts_never_overlap_and_targets_stay_inside():
+    from aqi.recent import recent_masks
+    w = importlib.import_module("23_winter_test")
+    t = pd.Series(pd.date_range("2025-02-19", "2026-12-24", freq="h"))
+    m = recent_masks(t, 72, **w.DATES)
+    assert (np.sum(list(m.values()), 0) <= 1).all()
+    end = t + pd.Timedelta(hours=72)
+    assert end[m["train"]].max() < w.DATES["train_end"] and end[m["calib"]].max() < w.DATES["test_start"] <= t[m["test"]].min() and end[m["test"]].max() < w.DATES["test_end"]

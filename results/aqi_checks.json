@@ -1,0 +1,67 @@
+{
+ "published": {
+  "capped at 500": {
+   "hours": 2001604,
+   "MAE": 9.11787216121877,
+   "RMSE": 28.847598515862593,
+   "bias": -8.632248518133547,
+   "limits_low": -62.582778727153766,
+   "limits_high": 45.31828169088668,
+   "within_10": 0.8062109188430878
+  },
+  "as published": {
+   "hours": 2001604,
+   "MAE": 12.805149964420602,
+   "RMSE": 61.178713594402964,
+   "bias": -12.31952632133538,
+   "limits_low": -129.77351469649287,
+   "limits_high": 105.13446205382212,
+   "within_10": 0.7888453460324819
+  },
+  "category": {
+   "agree": 0.8821155433342459,
+   "kappa": 0.8486179580355641,
+   "within_one": 0.9905395872510246
+  },
+  "above 300": {
+   "published": 414836,
+   "computed": 400788,
+   "both": 397926,
+   "sensitivity": 0.959236903258155,
+   "precision": 0.9928590676367556
+  },
+  "above 400": {
+   "published": 118211,
+   "computed": 107065,
+   "both": 106391,
+   "sensitivity": 0.900009305394591,
+   "precision": 0.9937047587913884
+  }
+ },
+ "units": {
+  "hours": 1735837,
+  "stations": 215,
+  "before": {
+   "mass": 96,
+   "unclear": 68,
+   "sum": 51
+  },
+  "after": {
+   "mass": 99,
+   "unclear": 64,
+   "sum": 43,
+   "no data": 9
+  },
+  "same before and after": 124
+ },
+ "effect": {
+  "confirmed stations": 94,
+  "other stations": 123,
+  "mean change in AQI": 5.151891954096969,
+  "share changed": 0.20146908644140324,
+  "above 300 as is": 19247,
+  "above 300 if ppb": 19291,
+  "above 300: set by particles": 0.9873874807788663,
+  "above 400: set by particles": 0.9956200383246646
+ }
+}

@@ -1,9 +1,9 @@
-"""Patch transformer, with and without attention between nearby stations.
+"""Neural baselines: patch transformer, the same with attention between nearby stations, DLinear and a TCN.
 
 One sample is one forecast hour with every station: 168 h of history per station, cut into 24 h patches.
-Both networks predict the change from the current AQI (absolute error) and P(AQI > 300) for 24 and 72 h.
+All networks predict the change from the current AQI (absolute error) and P(AQI > 300) for 24 and 72 h.
 
-    python scripts/20_deep_baselines.py --period 2026 --graph --seed 0
+    python scripts/20_deep_baselines.py --period 2026 --net graph --seed 0
 """
 import argparse
 import json
@@ -89,7 +89,46 @@ class Net(keras.Model):
         return self.delta(z), self.logit(z)
 
 
-def main(period, graph, seed, epochs, per_epoch, batch):
+class Linear(keras.Model):
+    """DLinear: separate linear maps for the moving average of the history and for the rest."""
+
+    def __init__(self):
+        super().__init__()
+        self.smooth = L.AveragePooling1D(25, 1, "same")
+        self.trend, self.rest = (L.Dense(2 * len(H), kernel_initializer="zeros") for _ in range(2))
+
+    def call(self, inp, training=False):
+        x = inp[0]
+        B, N, V = K.shape(x)[0], K.shape(x)[1], x.shape[-1]
+        x = K.reshape(x, (B * N, HIST, V))
+        m = self.smooth(x)
+        z = K.reshape(self.trend(K.reshape(m, (B * N, HIST * V))) + self.rest(K.reshape(x - m, (B * N, HIST * V))), (B, N, 2 * len(H)))
+        return z[..., :len(H)], z[..., len(H):]
+
+
+class Conv(keras.Model):
+    """Temporal convolutional network: residual blocks of dilated causal convolutions."""
+
+    def __init__(self, width=32):
+        super().__init__()
+        self.inp, self.w = L.Dense(width), width
+        self.conv = [L.Conv1D(width, 3, dilation_rate=2 ** k, padding="causal", activation="relu") for k in range(7)]
+        self.norm = [L.LayerNormalization() for _ in range(7)]
+        self.drop, self.cal = L.Dropout(.1), L.Dense(width)
+        self.mix = L.Dense(D, activation="gelu")
+        self.delta, self.logit = L.Dense(len(H), kernel_initializer="zeros"), L.Dense(len(H))
+
+    def call(self, inp, training=False):
+        x, c = inp[:2]
+        B, N, V = K.shape(x)[0], K.shape(x)[1], x.shape[-1]
+        z = self.inp(K.reshape(x, (B * N, HIST, V)))
+        for conv, norm in zip(self.conv, self.norm):
+            z = z + self.drop(conv(norm(z)), training=training)
+        z = self.mix(K.reshape(z[:, -1], (B, N, self.w)) + self.cal(c)[:, None])
+        return self.delta(z), self.logit(z)
+
+
+def main(period, kind, seed, epochs, per_epoch, batch):
     t0 = time.time()
     keras.utils.set_random_seed(SEED + seed)
     times, ids, X, Y, near = cube(period)
@@ -115,7 +154,7 @@ def main(period, graph, seed, epochs, per_epoch, batch):
         # a station can be attended to only if it has an AQI now; every station sees itself
         link = (near[None] & np.isfinite(now[t])[:, None]) | np.eye(len(ids), dtype=bool)[None]
         return x, cal[t], link, np.where(w, (np.nan_to_num(Y[t]) - np.nan_to_num(now[t])[..., None]) / scale, 0).astype("float32"), (np.nan_to_num(Y[t]) > LIMIT).astype("float32"), w.astype("float32")
-    net = Net(len(VARS[period]), graph)
+    net = {"linear": Linear, "tcn": Conv}[kind]() if kind in ("linear", "tcn") else Net(len(VARS[period]), kind == "graph")
     steps = per_epoch // batch
     opt = keras.optimizers.AdamW(keras.optimizers.schedules.CosineDecay(1e-5, steps * epochs, warmup_target=1.5e-3, warmup_steps=steps), weight_decay=1e-3, global_clipnorm=1.0)
 
@@ -161,18 +200,17 @@ def main(period, graph, seed, epochs, per_epoch, batch):
             out.append(pd.DataFrame({"StationId": ids[s], "Datetime": times[t[i]], "horizon": h, "part": part, "y": Y[t[i], s, j],
                                      "point": np.maximum(0, now[t[i], s] + d[i, s, j] * scale), "logit": g[i, s, j]}))
     p = pd.concat(out)
-    name = "graph" if graph else "patch"
-    p.to_parquet(f"data/deep_{period}_{name}_s{seed}.parquet", index=False)
+    p.to_parquet(f"data/deep_{period}_{kind}_s{seed}.parquet", index=False)
     print(p[p["part"] == "test"].groupby("horizon").apply(lambda d: np.abs(d["point"] - d["y"]).mean()).to_dict(), f"params {net.count_params()} done {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--period", type=int, choices=(2019, 2026), required=True)
-    ap.add_argument("--graph", action="store_true")
+    ap.add_argument("--net", choices=("patch", "graph", "linear", "tcn"), default="patch")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--per-epoch", type=int, default=1200)
     ap.add_argument("--batch", type=int, default=8)
     a = ap.parse_args()
-    main(a.period, a.graph, a.seed, a.epochs, a.per_epoch, a.batch)
+    main(a.period, a.net, a.seed, a.epochs, a.per_epoch, a.batch)

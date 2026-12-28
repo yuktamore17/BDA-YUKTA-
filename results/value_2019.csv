@@ -1,0 +1,15 @@
+cost_loss,model,value,period
+0.02,+ regional inputs,0.6944111641200803,2019
+0.02,Current hybrid forecast,0.6841211273765488,2019
+0.05,+ regional inputs,0.6895394068036859,2019
+0.05,Current hybrid forecast,0.6833863985376523,2019
+0.1,+ regional inputs,0.5546300089520081,2019
+0.1,Current hybrid forecast,0.5514133551823023,2019
+0.2,+ regional inputs,0.3747894760799308,2019
+0.2,Current hybrid forecast,0.3762460740133824,2019
+0.3,+ regional inputs,0.25249648313966216,2019
+0.3,Current hybrid forecast,0.24208137440419286,2019
+0.5,+ regional inputs,0.07072086424810721,2019
+0.5,Current hybrid forecast,0.05803632391096572,2019
+0.7,+ regional inputs,0.0019927068950690917,2019
+0.7,Current hybrid forecast,-0.05345410957864862,2019

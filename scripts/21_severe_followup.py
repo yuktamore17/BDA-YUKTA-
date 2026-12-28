@@ -22,7 +22,7 @@ KEY = ["StationId", "Datetime"]
 def load(period, h):
     d = pd.read_parquet(f"data/severe_raw_{period}_h{h}.parquet")
     d["StationId"] = d["StationId"].astype(str)
-    for name, label in (("patch", "Patch transformer"), ("graph", "Graph transformer")):
+    for name, label in (("patch", "Patch transformer"), ("graph", "Graph transformer"), ("linear", "DLinear"), ("tcn", "TCN")):
         for s in range(3):
             f = Path(f"data/deep_{period}_{name}_s{s}.parquet")
             if f.exists():

@@ -1,0 +1,3 @@
+case,station,origin,aqi_now,aqi_24h,probability
+(b) Forecast correctly,"Alipur, Delhi - DPCC",2026-11-16 05:00:00,248.95833,307.0272521972656,0.9842492842918508
+(c) Missed,"Sector-116, Noida - UPPCB",2026-11-01 10:00:00,163.68056,308.525634765625,0.06373347908443389

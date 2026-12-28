@@ -51,6 +51,19 @@ FIX, ROL, OWN = "fixed map", "rolling map", "own probability"
 b4 = lambda x: f"{x:.4f}"
 sd = lambda p, h, m, k: (lambda q: neg(f"{q['diff']:+.4f} ({q.low95:+.4f} to {q.high95:+.4f})"))(fu[p, h].loc[(m, k)])
 sdt = lambda p, h, m, k: sd(p, h, m, k).replace(" (", ", 95% interval ").rstrip(")")
+win = {h: pd.read_csv(R / f"winter_h{h}.csv").set_index(["limit", "model", "map"]) for h in (24, 72)}
+MAPS = {"own": "own probability", "fixed": "fixed map", "rolling": "rolling map"}
+unc = {k: pd.read_csv(R / f"uncertainty_{k}.csv").replace({"map": MAPS}).set_index(["model", "map"]) for k in ("2019", "2026", "winter")}
+warn = {k: pd.read_csv(R / f"warnings_{k}.csv").set_index(["rule", "model"]) for k in ("2019", "2026", "winter")}
+val = pd.read_csv(R / "value_winter.csv").set_index(["cost_loss", "model"])
+tp = {k: pd.read_csv(R / f"tuned_point_{k}.csv").set_index("model") for k in ("2019", "2026")}
+ck = json.loads((R / "aqi_checks.json").read_text())
+cases = pd.read_csv(R / "risk_cases.csv")
+shp = pd.read_csv(R / "risk_shap_2026.csv", index_col=0)
+RO, WO, WF, WR = "rolling map", "own probability", "fixed map", "base rate corrected"
+OLDC, OLDP = "Risk model 2015-18", "Point forecast 2015-18"
+iv3 = lambda a, b, c, n=4: neg(f"{a:+.{n}f} ({b:+.{n}f} to {c:+.{n}f})")
+ivt = lambda a, b, c, n=4: neg(f"{a:+.{n}f}, 95% interval {b:+.{n}f} to {c:+.{n}f}")
 ACI, PID = "Adaptive conformal inference", "Conformal PID (without scorecaster)"
 OURS = "Proposed (tracking, per category)"
 rc = pd.read_csv(R / "recent_coverage_by_category.csv").set_index(["horizon", "method"])
@@ -66,7 +79,7 @@ look = lk.loc["Bucket lookup table (no sensors)"].iloc[0]
 chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2f}".replace("-", "−")
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
-ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII"]
+ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI"]
 COL = 3.5                                         # IEEE column width in inches
 d = docx.Document()
 st = d.styles["Normal"]
@@ -207,7 +220,7 @@ def h2(t):
     d.add_heading(f"{chr(64 + _sub['n'])}. " + " ".join(w if w in small and i else w[0].upper() + w[1:] for i, w in enumerate(words)), 2)
 
 # ------------------------------------------------------------------ front matter
-para("Can Air Quality Forecasts Be Trusted When It Matters Most? Severe-Pollution Risk for India under Changing Conditions", AL.CENTER, 24, after=10)
+para("Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift: High-Pollution Risk Assessment in India", AL.CENTER, 24, after=10)
 page(d.sections[0], 1)
 para("[FIRST AUTHOR]¹, [SECOND AUTHOR]¹, and [THIRD AUTHOR]²", AL.CENTER, 11, after=4)
 para("¹[Department, institution, city, country]", AL.CENTER, 8, after=0)
@@ -217,13 +230,13 @@ page(d.add_section(WD_SECTION.CONTINUOUS), 2)
 worst_a, worst_s = gap.loc[(24, "category", "Adaptive, regime"), "max"], gap.loc[(24, "category", "Static, pooled"), "max"]
 e24 = ec.loc[(24, "2019-20", "Hybrid", "Above 300")]
 own, best = fu[2026, 24].loc[(GFS, OWN)], fu[2026, 24].loc[(CUR, ROL)]
-abst = para(f"Air quality warnings matter most when pollution is severe, yet most studies report average accuracy, often inflated by the evaluation design. We re-examine a hybrid neural and boosting model for India whose "
-          f"category input leaks the target: without it, R² falls from {leak(True, 'random'):.2f} to {leak(False, 'random'):.2f}, and to {leak(False, 'chronological'):.2f} on later dates. We then test leakage-free forecasts of the Air Quality "
-          f"Index (AQI) up to 72 h ahead on two held-out periods, July 2019 to June 2020 and July to December 2026. At 24 h the hybrid lowers mean absolute error against persistence by {pc(pt.loc[(24, A), 'skill_vs_persistence'])}, "
-          f"but its forecasts are {-e24.bias:.0f} points too low when the AQI exceeds 300. A classifier for the risk of exceeding 300 lowers the 24 h Brier score by {pc(-fu[2019, 24].loc[(REG, FIX), 'diff'] / fu[2019, 24].loc[(CUR, FIX), 'brier'])} in "
-          f"2019–2020. In 2026 the gain missed the criterion we had fixed in advance. Exploratory analysis points to the reason: probabilities were recalibrated on months with fewer severe hours. Used directly, the classifier's own "
-          f"probabilities with archived weather forecasts lower the Brier score by {pc(-own['diff'] / best.brier)} against the best version of the hybrid. Two transformers matched the classifier at best in 2019–2020 and were overconfident in 2026. "
-          f"For 90% intervals, one online margin per AQI category cuts the worst category coverage error from {100 * worst_s:.1f} to {100 * worst_a:.1f} points. How probabilities are produced and maintained mattered as much as the choice of model.", size=9, bold=True, after=4)
+W24 = win[24]
+wo, wh, wold = W24.loc[(300, GFS, WO)], W24.loc[(300, CUR, RO)], W24.loc[(300, OLDC, WO)]
+abst = para(f"Air pollution warnings need probabilities that stay reliable when seasons and years change. We study forecasts of the Indian Air Quality Index (AQI) up to 72 h ahead, using only information available at each forecast time. An audit shows that an earlier hybrid model "
+          f"owed its R² of {leak(True, 'random'):.2f} to a leaked input; without it R² is {leak(False, 'random'):.2f}, and {leak(False, 'chronological'):.2f} on later dates. A leakage-free hybrid lowers 24 h error by {pc(pt.loc[(24, A), 'skill_vs_persistence'])} against persistence, but is {-e24.bias:.0f} points too low when the AQI "
+          f"exceeds 300 (Very Poor or Severe). We therefore forecast the risk of exceeding 300. Planned tests: a risk classifier met its criterion in 2019–2020 but not in July to December 2026. A variant chosen after that, with archived weather forecasts and no recalibration, was then tested on a winter never scored before, and failed: "
+          f"its Brier score was {wo.brier:.3f} against {wh.brier:.3f} for the hybrid with weekly recalibration (difference {wo['diff']:+.3f}, 95% interval {wo.low95:+.3f} to {wo.high95:+.3f}). It ranked hours equally well; its probabilities were wrong because its training data held no full winter. Exploratory: weekly recalibration removed almost all of this loss, and a classifier trained on "
+          f"four full years, 2015–2018, scored {wold.brier:.3f} without recalibration. For intervals, one online margin per AQI category cut the worst category coverage error from {100 * worst_s:.1f} to {100 * worst_a:.1f} points. Training data that cover every season mattered more than recent data. False alarms remain frequent.", size=9, bold=True, after=4)
 lead = abst.runs[0]._r
 x = abst.add_run("Abstract—")
 x.bold, x.italic, x.font.size = True, True, Pt(9)
@@ -242,13 +255,21 @@ para("High accuracy is only useful if it survives deployment. Two common design 
      "contains information that would not exist at prediction time; it has been documented across many fields that use machine learning[29]. The second is random "
      "splitting of time series, which places almost identical neighbouring hours in both training and test sets. An earlier version of this work had both problems: "
      "it used the AQI category as a model input and split rows at random. It also estimated the AQI from pollutants measured in the same hour, which is not a forecast.")
-para("A third problem is less often discussed. Average accuracy says little about the hours that harm people. A model can lower its mean error while missing severe episodes, and a warning is only useful if its stated probability can be believed "
-     "in a new season or a new year. This paper therefore asks: can air quality forecasts be trusted when it matters most? It corrects the earlier design and makes these contributions:")
-for t in ("A leakage audit that rebuilds the original experiment and measures how much of its score came from each shortcut.",
-          "A leakage-free benchmark for forecasts 1 to 72 h ahead, tested on a full year with a major distribution shift and unseen stations, and on July to December 2026, seven and a half years after the training data of the oldest model.",
-          "A study of the risk of AQI above 300, with the plan and success criterion written down before the models were trained. It compares point forecasts, classifiers, archived weather forecasts and two transformers.",
-          "Evidence that recalibration can do harm: refitting probabilities on an unrepresentative season cancelled the gain from weather forecasts, while weekly refitting or no refitting kept it.",
-          "A test of online conformal intervals under a realistic feedback delay, showing that a separate margin per AQI category matters more than the update rule."):
+para("A third problem is less often discussed. Average accuracy says little about the hours that harm people, and a warning is only useful if its stated probability can be believed in a new season or a new year. We use “high pollution” for an AQI above 300, which joins the official "
+     "categories Very Poor (301–400) and Severe (above 400)[40]. Table I lists the questions of this paper and where they are answered.")
+table("Table 0: Research questions and answers.", ["Question", "Test", "Answer"],
+      [["1. How much reported skill is leakage?", "Rebuilt experiment (V-A)", "Most of it"],
+       ["2. How far does honest skill reach?", "Two later periods, up to 72 h (V-B, V-H)", "Moderate, at every horizon"],
+       ["3. Can a risk classifier beat the point forecast?", "Planned, two periods (V-I)", "In one of two"],
+       ["4. Does the best variant hold in an unscored winter?", "Planned (V-L)", "No"],
+       ["5. What keeps probabilities reliable?", "Exploratory (V-J, V-L)", "All seasons in training, or weekly refitting"],
+       ["6. Are the warnings useful?", "Descriptive (V-M)", "Mainly for cheap actions"]], [1.7, 1.6, 1.3])
+para("The contributions are mainly empirical. The base models, conformal prediction and isotonic calibration are known methods; what is new is their combination under strict rules on what is known when, and the evidence on when it fails:")
+for t in ("A leakage audit that measures how much of a published-style score came from each shortcut, and an audit of what every input knows at the forecast time.",
+          "A benchmark for 1 to 72 h ahead on a full year with unseen stations, and on July to December 2026, with the AQI computed from public readings and checked against published values.",
+          "Three tests of the risk of AQI above 300 with plans written down first, including one that overturned our own exploratory finding.",
+          "Evidence that the failure was one of calibration, not of ranking, and that it follows from seasons missing in the training data.",
+          "A comparison of online conformal rules under a realistic feedback delay, showing that a separate margin per AQI category matters more than the update rule."):
     p = para(t, after=3)
     p.paragraph_format.left_indent, p.paragraph_format.first_line_indent = Inches(.25), Inches(-.15)
     p.runs[0].text = "• " + p.runs[0].text
@@ -258,7 +279,7 @@ para("Deep learning for AQI. Hybrid recurrent networks such as LSTM-GRU have bee
      "hybrids have been used for Indian cities[13] and with satellite-derived variables[12]. ADNNet adds attention to a feed-forward network[9], and other work combines attention, "
      "ARIMA, quantum-inspired optimisation and XGBoost[4]. For hourly data in Azamgarh, a feed-forward network was the most accurate of six deep models[6]. Surveys note inconsistent "
      "datasets and limited explainability as open problems[7,10].")
-para("Big data systems. Spark has been used for AQI classification[14], and learning frameworks have been proposed for prediction across cities[16]. SmartAirQ describes governance and "
+para("Big data systems. Spark has been used for AQI classification[14]. SmartAirQ describes governance and "
      "infrastructure for urban air quality data[20]. Multi-step forecasts have been built from decomposition and deep echo state networks on hourly pollution data[23].")
 para("Tabular and hybrid models. Wide & Deep networks combine memorisation through a linear part with generalisation through a deep part[30]. LightGBM is an efficient gradient boosting "
      "method for tabular data[31]. We keep both as base models.")
@@ -269,7 +290,8 @@ para("Uncertainty. Conformalised quantile regression turns quantile forecasts in
 
 para("Severe events. Comparing models only on hours that turned out extreme rewards those that always forecast high, a trap known as the forecaster's dilemma[41]. Probability forecasts for a threshold, scored on all hours with a proper score such as "
      "the Brier score[42], avoid it. Classifier outputs are often recalibrated on held-out data, for example with isotonic regression[43], which assumes that those data resemble the period of use. Transformers[44] applied to patches of a time series are a strong recent "
-     "approach to forecasting[45]; we use them as baselines.")
+     "approach to forecasting[45]; we use them as baselines, together with a linear network that has outperformed several of them[47] and a convolutional network[48].")
+para("Changing base rates. When an event becomes more common but its signature stays the same, a classifier's probabilities can be corrected with the ratio of the old and new rates[49]. Seasons change the rate of high pollution more than tenfold, so this theory is directly relevant here.")
 
 h1("3. Data")
 para("We use hourly station data from the Central Pollution Control Board, published on Kaggle[26,27]. The file has 2,589,083 rows from 110 stations between 1 January 2015 and "
@@ -287,7 +309,24 @@ para("A row belongs to a part only if both its origin and its target time fall i
 para("For 2025–2026 we also use archived weather forecasts from the Global Forecast System (GFS) of the US National Oceanic and Atmospheric Administration[46]: the 00 UTC run of each of 678 days, leads 6 to 102 h, on a grid of 1°. We extract "
      "temperature, relative humidity, wind and mixing height at each station. A run counts as available six hours after it starts.")
 
+pubc, unt, eff = ck["published"], ck["units"], ck["effect"]
+figure("stations.png", "Figure 0: Stations of the 2026 test, coloured by the share of hours with AQI above 300, and share of missing pollutant readings in hours that have a valid AQI.")
+para(f"Computed AQI. The OpenAQ archive[39] holds concentrations but no AQI, so we compute it by the official rule[40]: 24 h means with at least 16 values, 8 h means with at least 6 for CO and O₃, linear interpolation between the official breakpoints without rounding, at least three pollutants including PM2.5 or PM10, and a cap of 500. "
+     f"We check it on {fc['hours'] / 1e6:.1f} million hours of the older file, where a published AQI exists.")
+q5 = pubc["capped at 500"]
+table("Table 0: Agreement of the computed with the published AQI, 2015–2020. Published values are capped at 500 for the first five rows. Limits of agreement are the mean difference plus or minus 1.96 standard deviations.",
+      ["Measure", "Value"], [["Mean absolute difference", f"{q5['MAE']:.1f}"], ["Root mean square difference", f"{q5['RMSE']:.1f}"], ["Mean difference (computed − published)", neg(f"{q5['bias']:.1f}")],
+      ["Limits of agreement", neg(f"{q5['limits_low']:.0f} to {q5['limits_high']:.0f}")], ["Within 10 points", pc(q5["within_10"])], ["Same category (Cohen's κ)", f"{pc(pubc['category']['agree'])} ({pubc['category']['kappa']:.2f})"],
+      ["Published above 300, also computed so", pc(pubc["above 300"]["sensitivity"], 1)], ["Computed above 300, also published so", pc(pubc["above 300"]["precision"], 1)],
+      ["Published above 400, also computed so", pc(pubc["above 400"]["sensitivity"], 1)], ["Computed above 400, also published so", pc(pubc["above 400"]["precision"], 1)]], [2.5, 1.2])
+para(f"Agreement is close at the limits that matter here, but the limits of agreement are wide. The cause is known: the published values match a rule that uses 8 h maxima for CO and O₃ and applies the NO₂ table to NOx. With both changes the mean absolute difference falls from {fv['official']:.1f} to {fv['both']:.1f} points. "
+     "We keep the official definition in both periods. No published AQI was available to us for 2025–2026, so this check does not cover the recent period.")
+para(f"Gas units. Until December 2026 the archive labelled NO, NO₂ and SO₂ as ppb, then as µg/m³. We test the labels with an identity: NOx in ppb must equal NO + NO₂ when both are in ppb, but NO/1.23 + NO₂/1.88 when they are in µg/m³. Over {unt['hours'] / 1e6:.1f} million hours, the µg/m³ form fits {unt['before']['mass']} of {unt['stations']} stations before the change of label and "
+     f"{unt['after']['mass']} after it, so the older label was wrong there. At {unt['before']['sum']} stations NOx equals the plain sum, and at {unt['before']['unclear']} neither form fits, so their units stay unresolved. We treat all values as µg/m³. The effect on this study is small: if every unconfirmed station were in ppb, its hours above 300 "
+     f"would change from {eff['above 300 as is']:,} to {eff['above 300 if ppb']:,}, because particles alone put the AQI above 300 in {pc(eff['above 300: set by particles'], 1)} of cases.")
+
 h1("4. Method")
+figure("framework.png", "Figure 0: The framework. Everything above the check must be known at the forecast time t. Outcomes return only after h hours.")
 h2("4.1 Leakage audit")
 para("We rebuild the original model: pollutants of the current hour as input, the published 16–12 unit Wide & Deep network, the published LightGBM settings and a blending weight chosen on validation data. "
      "We cross the category input (present or removed) with three test designs: random rows, the latest 5% of dates, and stations held out entirely. As a reference we include a lookup table "
@@ -326,16 +365,62 @@ para(f"Feature construction runs in parallel by station with Dask and processes 
      f"{ds['1'] / ds['4']:.1f}. At this data size, the transfer of data between processes limits the gain. All experiments ran on a four-core CPU. The original paper also described Spark and multi-GPU training; "
      "the Spark session in that code never processed data, so we make no claims about either.")
 
-h2("4.8 Risk of severe pollution")
-para("The severe-risk model is a LightGBM classifier for the event y(t+h) > 300, with the same inputs as the point forecast. Two versions add inputs in turn: regional inputs (the share of other stations in the region above 200 and 300, their 90th percentile, and the national share), "
+h2("4.8 Risk of high pollution")
+para("The risk classifier is a LightGBM classifier for the event y(t+h) > 300, with the same inputs as the point forecast. Two versions add inputs in turn: regional inputs (the share of other stations in the region above 200 and 300, their 90th percentile, and the national share), "
      "and GFS forecasts averaged over the 24 h that end at t + h (wind, temperature, humidity, mean and lowest mixing height, and wind speed times mixing height). A region is the state in the older file and a radius of 300 km in the recent one. As a simpler alternative, "
      "a point forecast is trained with a larger weight on outcomes above 300, chosen among 2, 4 and 8 on calibration data.")
 para("Two deep baselines read 168 h of history for all stations at once, cut into daily patches. The patch transformer treats each station separately with two attention layers. The graph transformer adds two layers of attention between stations of the same region. Both "
-     "predict the change in AQI and the severe-risk probability at 24 and 72 h, on the same splits. They were trained on a CPU for at most 20 epochs with early stopping and one configuration, so they are fair but not exhaustively tuned.")
+     "predict the change in AQI and the risk probability at 24 and 72 h, on the same splits. They were trained on a CPU for at most 20 epochs with early stopping and one configuration, so they are fair but not exhaustively tuned.")
 para("Scores become probabilities in three ways. The fixed map is an isotonic regression fitted on the calibration blocks. The rolling map is refitted every week on the outcomes of the last eight weeks that have already arrived. Finally, a classifier can use its own probability with no map. "
      "The hybrid's AQI forecast always needs a map.")
 para("The models, the fixed map, the Brier score at 24 h and the criterion for success, an improvement whose 95% interval excludes zero in both test periods, were written down before training. The rolling map and the own probabilities were added after the first results and are "
      "exploratory. The test periods had been used earlier in this project for other models, so this was not a blind test.")
+para("Winter test. After the exploratory analysis we wrote a second plan and published it in the repository before training. It names one procedure, the classifier with regional and weather inputs using its own probability, and one comparison, with the hybrid under the weekly map. Only the dates move: training February to July 2025, gate and calibration blocks in August and September, "
+     "and a test on forecasts from October 2025 to March 2026. These months had served as training data before, but no model had been scored on them. The plan also names secondary tests: the limit of 400, 72 h, and a classifier trained on 2015–2018 and applied unchanged.")
+para("Further baselines. LightGBM, XGBoost[54] and CatBoost[55] receive the same inputs, the same six random settings and the same 120,000 training rows for tuning on gate blocks, and are then refitted on all rows (one seed). DLinear[47] and a temporal convolutional network (TCN)[48] use the inputs and training scheme of the transformers. "
+     "We leave out SARIMA, which needs unbroken series; the AQI has long gaps at most stations.")
+
+h2("4.9 Formal setting and statistical conditions")
+para("Let F(t) be all readings and forecasts published by hour t, and E = 1 if y(t+h) > c, with c = 300. A forecast is admissible only if every input is a function of F(t). The target of a risk model is")
+eq("p(t) = P( y(t+h) > c | F(t) )")
+para("Forecasts p with outcomes E are scored on all N test hours by the Brier score, which is proper: its expected value is lowest when p is the true probability.")
+eq("BS = (1/N) Σ ( p − E )²  ≈  REL − RES + UNC")
+para("With forecasts grouped in K = 20 bins of equal size, the terms are[50]")
+eq("REL = Σ w(k) ( p̄(k) − Ē(k) )²,   RES = Σ w(k) ( Ē(k) − Ē )²")
+para("and UNC = Ē(1 − Ē). REL measures wrong probabilities, RES the ability to separate risky from safe hours. A monotone map can repair REL but cannot raise RES much.")
+para("Condition for a stable probability. If the inputs of events and of non-events keep their distributions and only the base rate moves from π to π′, the right probability p′ follows from the old one[49]:")
+eq("logit p′ = logit p + logit π′ − logit π")
+para("A model or map from a season with small π therefore states risks that are too low when π′ is large, even if it ranks hours perfectly.")
+para("Long-run coverage. Summing the update of Section 4.4 over the T hours that gave feedback in category r leaves only the first and last margins:")
+eq("(1/T) Σ m(r) − α = ( q(r, T) − q(r, 0) ) / ( η T )")
+para("so the hourly miss rate approaches α whenever the margin stays bounded. This holds for the average over hours, for any sequence of data, but not for each hour or station.")
+para("Tests. For two models the hourly loss difference is Δ, with hypotheses H₀: E[Δ] = 0 against H₁: E[Δ] ≠ 0. Hours within a week share weather, so we resample whole weeks, B = 1,000 or more times, and reject H₀ when the 95% percentile interval excludes zero. This is valid if Δ is roughly stationary and nearly independent between blocks[51]. "
+     "We check that condition with blocks of two and four weeks, and by resampling stations, alone and together with weeks. For the family of planned comparisons in one period we also give p-values from a normal approximation, adjusted by Holm's method[52].")
+para("Decisions. If acting costs C and avoids a loss L, acting pays when p > C/L. With s as the mean expense per hour, the relative value is[53]")
+eq("V = ( s(climate) − s(forecast) ) / ( s(climate) − s(perfect) )")
+para("where climate means always or never acting, whichever is cheaper. V = 1 is perfect, and V < 0 means the forecast does harm.")
+h2("4.A Information available at the forecast time")
+table("Table 0: Information audit. t is the forecast origin.", ["Item", "Rule", "Check"],
+      [["Readings, lags, rolling means", "Hours up to t; no filling from later hours", "Test: later data corrupted, inputs unchanged"],
+       ["Missing values", "Passed as missing, plus a flag for the network", "Test above"],
+       ["Scaling, medians", "Fitted on training rows", "Code review"],
+       ["Other stations", "Same hour t, own station left out", "Test"],
+       ["GFS forecasts", "Latest 00 UTC run started at least 6 h before t", "Test"],
+       ["Early stopping, tuning", "Gate blocks only", "Split manifest"],
+       ["Fixed maps, margins", "Calibration blocks only", "Split manifest"],
+       ["Weekly map, online margins", "Outcomes with t(issue) + h no later than the update", "Test: unknown outcomes altered, forecasts unchanged"],
+       ["Splits", "Origin and target in the same part or block", "Test; dates in the split manifest"]], [1.2, 1.7, 1.5])
+para("Two gaps remain. We assume readings are published within the hour, but archives do not record the true delay. Archived readings may also include later corrections. Both would make a live system somewhat worse than these results. The gate and calibration blocks alternate in time, so a gate block can follow a calibration block; "
+     "all of them end before the test period starts.")
+para("ALGORITHM 1", AL.CENTER, 8, after=0, keep=True)
+para("Issue and update at hour t", AL.CENTER, 8, after=2, keep=True).runs[0].font.small_caps = True
+STEPS = ("Input: point models f₁, f₂; quantile models l, u; risk model g; margins q(r); map M; horizon h", "1:  for each forecast s with s + h = t: record its outcome y(t)", "2:  for each category r: q(r) ← q(r) + η ( m(r, t−h) − α )",
+         "3:  if a new week starts: refit M on outcomes that arrived in the last 8 weeks", "4:  for each station: build x from F(t); r ← category of the AQI at t", "5:      point forecast ← AQI(t) + ( f₁(x) + f₂(x) ) / 2", "6:      interval ← [ l(x) − q(r), u(x) + q(r) ]",
+         "7:      risk ← g(x) if training covers all seasons, else M( g(x) )", "8:      warn if risk > C / L")
+for i_, t in enumerate(STEPS):
+    p = para(t, AL.LEFT, 8.5, after=8 if t is STEPS[-1] else 0, keep=t is not STEPS[-1], indent=False)
+    p.paragraph_format.left_indent, p.paragraph_format.first_line_indent = Inches(.25 + .12 * (len(t) > 3 and t[2:].startswith("      "))), Inches(-.2)
+para("Step 7 is the rule suggested by our results, not one tested in advance.")
 
 h1("5. Results")
 h2("5.1 How much of the original score was leakage")
@@ -349,7 +434,6 @@ para(f"The rebuilt hybrid reaches R² = {leak(True, 'random'):.3f}, close to the
      f"{leak(True, 'random', W):.3f}. Removing the category input lowers the hybrid to {leak(False, 'random'):.3f} and raises its MAE from {leak(True, 'random', 'Hybrid', 'MAE'):.1f} to "
      f"{leak(False, 'random', 'Hybrid', 'MAE'):.1f}. On later dates R² is {leak(False, 'chronological'):.3f}, although MAE is lower at {leak(False, 'chronological', 'Hybrid', 'MAE'):.1f} "
      "because the final period was cleaner and less variable. The same leak explains the near-perfect ROC curve reported before: for AQI above 200, the category input alone separates the classes exactly.")
-figure("leakage_audit.png", "Figure 1: R² of the original hybrid as each shortcut is removed.", 5.6)
 h2("5.2 Forecast accuracy")
 order = [P_, "Climatology", "GRU (24 h window)", L, W, "Global weight", G, A]
 nm = {A: "Hybrid (equal average)", "Global weight": "Hybrid (global weight)", G: "Hybrid (regime gate)"}
@@ -374,7 +458,7 @@ table("Table 0: Error of the hybrid by observed AQI category, July 2019 to June 
       [1.3, .8, .7, .95, .7, .7, .95, .7])
 w = lambda h, c="Above 300", per="2019-20", m="Hybrid": ec.loc[(h, per, m, c)]
 para(f"The hybrid forecasts too low when the air is bad. For hours above 300 its 24 h bias is {bias(w(24))} points, and at 72 h {bias(w(72))}. It still has a lower error than persistence there ({w(24).MAE:.1f} against {w(24).Persistence:.1f} at 24 h). "
-     "Models that minimise absolute error forecast a median, which pulls extreme values toward the centre. Point forecasts should therefore not be used alone to warn of severe pollution; the intervals and the alert rule exist for that purpose.")
+     "Models that minimise absolute error forecast a median, which pulls extreme values toward the centre. Point forecasts should therefore not be used alone to warn of high pollution; the intervals and the alert rule exist for that purpose.")
 para("The AQI is itself built from averages over 8 and 24 h, so a forecast 6 h ahead shares most of its averaging window with data already known. As a check, we trained LightGBM to forecast hourly PM2.5, which has no such overlap.")
 table("Table 0: Test MAE for hourly PM2.5, July 2019 to June 2020. Values in µg/m³.", ["Model", *[f"{h} h" for h in H]],
       [[n, *[f"{pm[h].loc[k, 'MAE']:.2f}" for h in H]] for k, n in (("Persistence", "Persistence"), ("Same hour, last known day", "Same hour, last known day"), ("LightGBM", "LightGBM"))], [2.4, .9, .9, .9, .9])
@@ -431,22 +515,19 @@ table("Table 0: Alerts counted by pollution episode, July 2019 to June 2020. A f
 para(f"Counting {E(24, CL).episodes:,.0f} episodes instead of hours gives a similar picture. At 24 h the calibrated rule catches {pc(E(24, CL).episodes_caught)} of episodes before they begin, against {pc(E(24, FX).episodes_caught)} for the plain rule, "
      f"and the median first warning comes {E(24, CL).median_warning_h:.0f} h ahead instead of {E(24, FX).median_warning_h:.0f} h. However, {pc(E(24, CL).false_runs)} of its alert runs are false.")
 h2("5.7 Ablation and explanation")
-table("Table 7: LightGBM ablation at 24 h (one seed).", ["Variant", "MAE", "R²"], [[k, f"{r.MAE:.2f}", f"{r.R2:.3f}"] for k, r in ab.iterrows()], [3.0, 1.0, 1.0])
 f = ab.loc["Full model", "MAE"]
-para(f"Pollutant inputs and AQI history each lower MAE by about one point. Training on complete rows only, as in the original study, raises it by {ab.loc['Train on complete rows only', 'MAE'] - f:.2f}. Three choices we expected to help did not: "
+para(f"We removed parts of LightGBM at 24 h (one seed). Pollutant inputs and AQI history each lower MAE by about one point. Training on complete rows only, as in the original study, raises it by {ab.loc['Train on complete rows only', 'MAE'] - f:.2f}. Three choices we expected to help did not: "
      f"removing neighbour context, removing the calendar, and predicting the level instead of the change each gave slightly lower error ({ab.loc['No neighbour context', 'MAE']:.2f}, {ab.loc['No calendar', 'MAE']:.2f} and "
      f"{ab.loc['Predict level, not change', 'MAE']:.2f} against {f:.2f}). We did not change the model afterwards, because that would select it on the test set.")
-figure("shap_importance.png", "Figure 5: Most influential LightGBM inputs by horizon (share of mean absolute SHAP value).")
+gshare = shp.loc[[c for c in shp.index if c.startswith("gfs_")]].sum()
+figure("risk_shap.png", "Figure 0: SHAP values of the 24 h risk classifier with weather forecasts, July to December 2026. Each point is one forecast.")
+figure("risk_cases.png", "Figure 0: (a) Combined contribution of forecast mixing height and ventilation. (b) An event given a high risk. (c) The missed event with the median stated risk among October to December events given less than 20%.")
+para(f"For the risk classifier of Section 5.9, the current AQI and recent PM2.5 dominate. Weather forecasts carry {pc(gshare['all'])} of the total contribution, {pc(gshare['Monsoon'])} in the monsoon and {pc(gshare['Post-monsoon'])} after it. Low mixing heights raise the stated risk, as expected. "
+     f"The two single cases show the pattern behind misses: at {cases.station[1].split(' - ')[0]}, the AQI went from {cases.aqi_now[1]:.0f} to {cases.aqi_24h[1]:.0f} in a day while recent readings gave little sign of it, and the stated risk was {pc(cases.probability[1])}. These values describe how the model uses its inputs, not what causes pollution.")
 
 h2("5.8 Does the 2015–2018 model still work in 2026?")
-para("The Kaggle data end in 2020. For the present situation we downloaded readings from 219 Central Pollution Control Board stations between 19 February 2025 and 24 December 2026 from the public OpenAQ archive[39]. "
-     f"The archive holds concentrations but no AQI, so we computed it with the official formula: 24 h means, 8 h means for CO and O₃, at least three pollutants including PM2.5 or PM10, and a cap of 500[40]. On {fc['hours'] / 1e6:.1f} million hours of the older "
-     f"file, where a published AQI exists, our values correlate at {fc['correlation']:.2f} with it, with a median difference of {fc['median_abs_diff']:.1f} and a mean difference of {fc['mean_abs_diff']:.1f} points. "
-     f"The gap has a clear cause: the published values match a rule that uses 8 h maxima for CO and O₃ and applies the NO₂ table to NOx. With both changes the mean difference on capped values falls from {fv['official']:.1f} to {fv['both']:.1f} points. "
-     "We keep the official definition, computed the same way in both periods. After removing "
-     "impossible values and sensors stuck for a day or more, 215 stations have at least half a year of valid AQI.")
-para("Units needed care. Until December 2026 the archive labelled the gases as ppb, and then switched to µg/m³. At the stations with both labels the typical NO₂ and SO₂ values did not change, so we treat the older label as wrong. "
-     "CO changed by a factor of about 1,000 and was converted.")
+para("The Kaggle data end in 2020. For the present situation we use readings from 219 Central Pollution Control Board stations between 19 February 2025 and 24 December 2026 from OpenAQ[39], the newest available when this was written, with the AQI computed as in Section III. After removing impossible values and sensors stuck for a day or more, "
+     "215 stations have at least half a year of valid AQI. CO was converted from µg/m³ where its label changed.")
 para("Every model in this section uses the same inputs, computed the same way in both periods: seven pollutants, AQI history and the calendar. The frozen model is trained on 2015–2018 and never sees recent data. The retrained model uses "
      f"February 2025 to March 2026, with half of the hours drawn at random so that both training sets are of similar size ({rn['old_train']:,} and {rn['train']:,} rows). Alternate blocks of April to June 2026 serve for early stopping and "
      f"calibration, and July to 24 December 2026 is the test period ({rn['test']:,} rows at 24 h). We then add weather measured at the stations, and an upwind term: the mean AQI and PM2.5 of stations within 150 km, "
@@ -461,7 +542,12 @@ para(f"The frozen model beats persistence at every horizon, by {rng([rsk(h, FZ) 
      f"({-rs.loc[(1, RT, FZ), 'diff']:.2f} and {-rs.loc[(6, RT, FZ), 'diff']:.2f} points) and no clear gain at 24 or 72 h. Weather lowers error by {-rs.loc[(24, WX, RT), 'diff']:.2f} points at 24 h and {-rs.loc[(72, WX, RT), 'diff']:.2f} at 72 h, slightly raises it at 1 h, and makes no clear difference at 6 h. "
      f"The upwind term adds {-rs.loc[(6, UP, WX), 'diff']:.2f} points or less at 1 and 6 h and nothing clear beyond. The hybrid with all inputs is the most accurate at 1, 6 and 24 h; at 72 h it is not clearly better than the frozen model. "
      "Persistence is again a demanding reference: at 1 h it already reaches R² = " + f"{rp.loc[(1, 'Persistence'), 'R2']:.3f}.")
-figure("then_and_now.png", "Figure 6: Reduction in MAE relative to persistence on July to December 2026.", 5.6)
+HB = "Hybrid"
+table("Table 0: Further point baselines: 24 h MAE. One seed for the tuned libraries.", ["Model", "2019–20", "2026"],
+      [[n, *[f"{tp[k].loc[n, 'MAE_common' if 'week' in n else 'MAE']:.2f}" for k in ("2019", "2026")]] for n in ("Persistence", "Same hour, one week before", "LightGBM, tuned", "XGBoost, tuned", "CatBoost, tuned")]
+      + [[n, *[f"{fu[k, 24].loc[(n, FIX), 'MAE']:.2f}" if (n, FIX) in fu[k, 24].index else "–" for k in (2019, 2026)]] for n in ("DLinear", "TCN", "Patch transformer", "Graph transformer")]
+      + [["Hybrid", *[f"{tp[k].loc[HB, 'MAE']:.2f}" for k in ("2019", "2026")]]], [2.2, .8, .8])
+para("Tuning changes little: the six settings of each library differ by only a few percent on the gate blocks, and the three tuned libraries end within half a point of each other. The hybrid stays slightly ahead, by an amount too small to matter in practice. Repeating the value of a week ago is far worse than persistence, so a weekly cycle alone is no useful guide.")
 table("Table 10: 90% intervals on July to December 2026. Worst gap is the largest coverage error in any AQI category, in percentage points.",
       ["Model and margin", "24 h coverage", "24 h Winkler", "24 h worst gap", "72 h coverage", "72 h Winkler", "72 h worst gap"],
       [[f"{m}, {g}", *[x for h in (24, 72) for x in (pc(ri.loc[(h, m, g), "coverage"], 1), f"{ri.loc[(h, m, g), 'winkler']:.1f}", f"{100 * ri.loc[(h, m, g), 'worst_category_gap']:.1f}")]]
@@ -473,7 +559,7 @@ para(f"The adaptive rule lowers the Winkler score in every case and brings overa
      f"The growth at 72 h comes from the Severe category, where the adaptive intervals cover {cov(72, 'Frozen, adaptive', 'Severe')} of outcomes: they are too wide, not too narrow. These hours are rare, so their margin receives few updates, and the estimate is uncertain "
      f"(95% interval of the worst gap: {100 * rc.loc[(72, 'Frozen, adaptive'), 'low']:.1f} to {100 * rc.loc[(72, 'Frozen, adaptive'), 'high']:.1f} points, against {100 * rc.loc[(72, 'Frozen, static'), 'low']:.1f} to {100 * rc.loc[(72, 'Frozen, static'), 'high']:.1f} for the static margin).")
 z = lambda h, m: ec.loc[(h, "2026", m, "Above 300")]
-para(f"Severe pollution remains the weak point. When the AQI exceeded 300 in 2026, the 24 h error was {z(24, FZ).Persistence:.1f} for persistence, {z(24, FZ).MAE:.1f} for the frozen model and {z(24, HF).MAE:.1f} for the hybrid, so the hybrid's lower average error does not extend to the worst hours. "
+para(f"High pollution remains the weak point. When the AQI exceeded 300 in 2026, the 24 h error was {z(24, FZ).Persistence:.1f} for persistence, {z(24, FZ).MAE:.1f} for the frozen model and {z(24, HF).MAE:.1f} for the hybrid, so the hybrid's lower average error does not extend to the worst hours. "
      f"The biases were {bias(z(24, FZ))} and {bias(z(24, HF))} points. The frozen model has a lower 24 h error than persistence at {ss.loc[(24, '2026', FZ), 'better']:.0f} of {ss.loc[(24, '2026', FZ), 'stations']:.0f} stations, and the hybrid at {ss.loc[(24, '2026', HF), 'better']:.0f}.")
 E26 = lambda h, m, rule=CL: E(h, rule, "2026", m)
 table("Table 0: Alert rules on July to December 2026.", ["Horizon", "Model and rule", "Hours detected", "Precision", "Episodes caught"],
@@ -482,8 +568,8 @@ para(f"The 80% target does not carry over reliably. At 24 h the frozen model's r
      f"The hybrid's rule, calibrated on blocks of April to June 2026, detects {pc(E26(24, HF).detected)}, but with a precision of only {pc(E26(24, HF).precision)}: spring data led to a threshold of {E26(24, HF).threshold:.0f}, which is too low for autumn and winter. "
      "Thresholds should therefore be calibrated on the same season and checked regularly.")
 
-h2("5.9 Risk of severe pollution")
-NM = {CUR: "Current hybrid", "Current AQI only": "Current AQI only", "Weighted point forecast": "Weighted point forecast", SEV: "Severe-risk model", REG: "  + regional inputs", GFS: "  + weather forecasts", PAT: "Patch transformer", GRA: "Graph transformer"}
+h2("5.9 Risk of high pollution")
+NM = {CUR: "Current hybrid", "Current AQI only": "Current AQI only", "Weighted point forecast": "Weighted point forecast", SEV: "Risk classifier", REG: "  + regional inputs", GFS: "  + weather forecasts", PAT: "Patch transformer", GRA: "Graph transformer"}
 def planned(p, m):
     if m == "Weighted point forecast":
         q = sv[p, 24].loc[m]
@@ -494,10 +580,10 @@ def planned(p, m):
 table("Table 0: Planned test: Brier score for AQI above 300 at 24 h with the fixed map. Differences are against the current hybrid, with 95% intervals; negative values are better. The hybrid has one seed in 2019–2020; trained models otherwise have three.",
       ["Model", "2019–20", "Difference", "2026", "Difference"], [[n, *planned(2019, m), *planned(2026, m)] for m, n in NM.items()], [1.55, .7, 1.5, .7, 1.5])
 x19, x26 = fu[2019, 24], fu[2026, 24]
-para(f"In 2019–2020 the severe-risk model with regional inputs lowers the Brier score by {pc(-x19.loc[(REG, FIX), 'diff'] / x19.loc[(CUR, FIX), 'brier'])}, and its interval excludes zero. In 2026 the best version, without extra inputs, is {pc(-x26.loc[(SEV, FIX), 'diff'] / x26.loc[(CUR, FIX), 'brier'])} better, "
-     f"but its interval reaches zero. The criterion was therefore not met. Weighting severe hours in the point forecast did not help in either period. At 72 h no severe-risk model beat the hybrid with the fixed map.")
+para(f"In 2019–2020 the risk classifier with regional inputs lowers the Brier score by {pc(-x19.loc[(REG, FIX), 'diff'] / x19.loc[(CUR, FIX), 'brier'])}, and its interval excludes zero. In 2026 the best version, without extra inputs, is {pc(-x26.loc[(SEV, FIX), 'diff'] / x26.loc[(CUR, FIX), 'brier'])} better, "
+     f"but its interval reaches zero. The criterion was therefore not met. Weighting high-pollution hours in the point forecast did not help in either period. At 72 h no risk classifier beat the hybrid with the fixed map.")
 para(f"The ranking of hours tells a different story. With the same number of alerts as the calibrated rule of Section 4.5, the version with weather forecasts detects {pc(x26.loc[(GFS, FIX), 'detected_at_budget'])} of events in 2026, against {pc(x26.loc[(CUR, FIX), 'detected_at_budget'])} for the hybrid. "
-     "The weakness lay in turning a good ranking into probabilities: the calibration blocks of 2026 fall in April to June, when 4.1% of hours are severe, against 7.8% in the test period, and in a different season.")
+     "The weakness lay in turning a good ranking into probabilities: the calibration blocks of 2026 fall in April to June, when 4.1% of hours are above 300, against 7.8% in the test period, and in a different season.")
 h2("5.A Where the probabilities come from")
 table("Table 0: Exploratory test: Brier score at 24 h by source of the probability.", ["Model", *[f"{y}, {k}" for y in ("2019–20", "2026") for k in ("fixed", "rolling", "own")]],
       [[NM[m], *[b4(fu[p, 24].loc[(m, k), "brier"]) if (m, k) in fu[p, 24].index else "–" for p in (2019, 2026) for k in (FIX, ROL, OWN)]] for m in (CUR, SEV, REG, GFS, PAT, GRA)], [1.55, .8, .8, .8, .8, .8, .8])
@@ -505,40 +591,92 @@ figure("severe_difference.png", "Figure 0: Brier score at 24 h compared with the
 para(f"In 2026 the source of the probability changes the conclusion. With the fixed map, weather forecasts seem useless. With the rolling map the same model beats the hybrid under the same map ({sdt(2026, 24, GFS, ROL)}). Its own probabilities, never refitted, do slightly better still "
      f"({sdt(2026, 24, GFS, OWN)}), a gain of {pc(-own['diff'] / best.brier)}. Applying the fixed map to that model raised its Brier score by {-x26.loc[(GFS, OWN), 'roll']:.4f} (95% interval {-x26.loc[(GFS, OWN), 'roll_high95']:.4f} to {-x26.loc[(GFS, OWN), 'roll_low95']:.4f}).")
 para(f"This is not a rule for every model. The transformers' own probabilities were as good as the classifier's in 2019–2020 for the patch version, but failed in 2026: the Brier score rose to {b4(x26.loc[(PAT, OWN), 'brier'])} and {b4(x26.loc[(GRA, OWN), 'brier'])}. When the graph transformer "
-     f"gave a chance of about {pc(rl.loc[(GRA, OWN, 6), 'forecast'])}, the AQI exceeded 300 only {pc(rl.loc[(GRA, OWN, 6), 'observed'])} of the time. The severe-risk model with weather forecasts was also overconfident, but much less: {pc(rl.loc[(GFS, OWN, 6), 'observed'])} at a stated {pc(rl.loc[(GFS, OWN, 6), 'forecast'])}. "
+     f"gave a chance of about {pc(rl.loc[(GRA, OWN, 6), 'forecast'])}, the AQI exceeded 300 only {pc(rl.loc[(GRA, OWN, 6), 'observed'])} of the time. The risk classifier with weather forecasts was also overconfident, but much less: {pc(rl.loc[(GFS, OWN, 6), 'observed'])} at a stated {pc(rl.loc[(GFS, OWN, 6), 'forecast'])}. "
      "Links between stations did not improve the transformer in either period.")
 figure("severe_reliability.png", "Figure 0: Stated probability and observed share of AQI above 300 at 24 h, July to December 2026. Points on the dashed line are perfectly calibrated.")
 y19, y26 = fu[2019, 72], fu[2026, 72]
-para(f"In 2019–2020 the advantage of the severe-risk model over the hybrid is no longer clear once the hybrid also gets the rolling map ({sdt(2019, 24, REG, ROL)}): part of the planned gain came from the hybrid's ageing map. At 72 h the best scores come from the patch transformer in 2019–2020 "
-     f"({b4(y19.loc[(PAT, OWN), 'brier'])}) and from the severe-risk model with weather forecasts in 2026 ({b4(y26.loc[(GFS, OWN), 'brier'])}), but neither is clearly better than the hybrid. Weekly refitting did not help at 72 h in 2026: the hybrid went from {b4(y26.loc[(CUR, FIX), 'brier'])} to {b4(y26.loc[(CUR, ROL), 'brier'])}.")
-h2("5.B When and where severe hours occur")
+para(f"In 2019–2020 the advantage of the risk classifier over the hybrid is no longer clear once the hybrid also gets the rolling map ({sdt(2019, 24, REG, ROL)}): part of the planned gain came from the hybrid's ageing map. At 72 h the best scores come from the patch transformer in 2019–2020 "
+     f"({b4(y19.loc[(PAT, OWN), 'brier'])}) and from the risk classifier with weather forecasts in 2026 ({b4(y26.loc[(GFS, OWN), 'brier'])}), but neither is clearly better than the hybrid. Weekly refitting did not help at 72 h in 2026: the hybrid went from {b4(y26.loc[(CUR, FIX), 'brier'])} to {b4(y26.loc[(CUR, ROL), 'brier'])}.")
+h2("5.B When and where high pollution occurs")
 def gl(split):
     return [g for g in dict.fromkeys(gr.loc[split].index.get_level_values(0))]
 order_ = [("Season", g) for g in ("Monsoon (Jun-Sep)", "Post-monsoon (Oct-Nov)", "Winter (Dec-Feb)")] + [("Region", g) for g in ("Indo-Gangetic Plain", "Elsewhere")] + [("Main pollutant", g) for g in ("PM2.5", "PM10")] + \
          [("Forecast mixing height", g) for w_ in ("Low", "Middle", "High") for g in gl("Forecast mixing height") if g.startswith(w_)]
 show = {"Season": "", "Region": "", "Main pollutant": "Main pollutant ", "Forecast mixing height": "Mixing height: "}
 sk = lambda s_, g, m: neg(f"{gr.loc[(s_, g, m), 'skill_vs_base_rate'] + 0:.2f}".replace("-0.00", "0.00"))
-table("Table 0: Severe hours and skill at 24 h by group, July to December 2026. Skill is one minus the Brier score divided by that of always forecasting the group's own event rate; all models use the rolling map. December is the only winter month.",
-      ["Group", "Share above 300", "Hybrid", "Severe-risk", "+ weather"], [[(show[a] + (b if a != "Forecast mixing height" else b[0].lower() + b[1:])).replace("(Jun-Sep)", "(Jun–Sep)").replace("(Oct-Nov)", "(Oct–Nov)").replace("(Dec-Feb)", "(Dec–Feb)"), pc(gr.loc[(a, b, CUR), "event_rate"], 1), sk(a, b, CUR), sk(a, b, SEV), sk(a, b, GFS)] for a, b in order_], [2.4, .9, .75, .85, .85])
+table("Table 0: High-pollution hours and skill at 24 h by group, July to December 2026. Skill is one minus the Brier score divided by that of always forecasting the group's own event rate; all models use the rolling map. December is the only winter month.",
+      ["Group", "Share above 300", "Hybrid", "Classifier", "+ weather"], [[(show[a] + (b if a != "Forecast mixing height" else b[0].lower() + b[1:])).replace("(Jun-Sep)", "(Jun–Sep)").replace("(Oct-Nov)", "(Oct–Nov)").replace("(Dec-Feb)", "(Dec–Feb)"), pc(gr.loc[(a, b, CUR), "event_rate"], 1), sk(a, b, CUR), sk(a, b, SEV), sk(a, b, GFS)] for a, b in order_], [2.4, .9, .75, .85, .85])
 lo_, hi_ = [g for g in gl("Forecast mixing height") if g.startswith("Low")][0], [g for g in gl("Forecast mixing height") if g.startswith("High")][0]
 er = lambda a, b: pc(gr.loc[(a, b, CUR), "event_rate"], 1)
-para(f"Severe hours are concentrated. They follow {er('Forecast mixing height', lo_)} of forecasts when the predicted mixing height is in its lowest third, and {er('Forecast mixing height', hi_)} when it is in the highest. They are ten times as common in the Indo-Gangetic Plain ({er('Region', 'Indo-Gangetic Plain')}) as elsewhere "
+para(f"High-pollution hours are concentrated. They follow {er('Forecast mixing height', lo_)} of forecasts when the predicted mixing height is in its lowest third, and {er('Forecast mixing height', hi_)} when it is in the highest. They are ten times as common in the Indo-Gangetic Plain ({er('Region', 'Indo-Gangetic Plain')}) as elsewhere "
      f"({er('Region', 'Elsewhere')}), and far more common when PM2.5 rather than PM10 sets the AQI ({er('Main pollutant', 'PM2.5')} against {er('Main pollutant', 'PM10')}). This agrees with the known role of shallow winter mixing layers, although the comparison is an association and mixing height also follows the season. "
-     "All models have most skill where severe hours are common and little in the monsoon, when they are rare.")
+     "All models have most skill where high-pollution hours are common and little in the monsoon, when they are rare.")
+
+h2("5.C A winter never scored before")
+def wr(h, lim, m, k, name, ref=False):
+    q = win[h].loc[(lim, m, k)]
+    return [name, b4(q.brier), "–" if ref else iv3(q.vs_hybrid, q.vs_hybrid_low, q.vs_hybrid_high) if m in (OLDC, OLDP) else iv3(q["diff"], q.low95, q.high95), b4(q.reliability), b4(q.resolution)]
+table("Table 0: Winter test, October 2025 to March 2026, 24 h, AQI above 300. The planned comparison is in the first two rows. Differences are against the hybrid with the weekly map. The uncertainty term is " + b4(wh.uncertainty) + ". The base-rate correction uses the true winter rate and is a diagnosis, not a forecast.",
+      ["Model and probability", "Brier", "Difference (95% interval)", "REL", "RES"],
+      [wr(24, 300, CUR, RO, "Hybrid, weekly map", True), wr(24, 300, GFS, WO, "Classifier 2025 + weather, own"), wr(24, 300, CUR, WF, "Hybrid, fixed map"), wr(24, 300, GFS, WF, "Classifier 2025 + weather, fixed map"), wr(24, 300, GFS, RO, "Classifier 2025 + weather, weekly map"),
+       wr(24, 300, GFS, WR, "Classifier 2025 + weather, base rate corrected"), wr(24, 300, OLDP, RO, "LightGBM forecast 2015–18, weekly map"), wr(24, 300, OLDC, WO, "Classifier 2015–18, own"), wr(24, 300, OLDC, RO, "Classifier 2015–18, weekly map")], [1.75, .6, 1.5, .6, .6])
+wfix, wrol, wcor = (W24.loc[(300, GFS, k)] for k in (WF, RO, WR))
+para(f"The planned hypothesis is rejected: the selected procedure is clearly worse than the hybrid ({ivt(wo['diff'], wo.low95, wo.high95)}). The decomposition shows why. Its resolution, {b4(wo.resolution)}, equals the hybrid's, {b4(wh.resolution)}, so it separates risky from safe hours as well. Its reliability term is {b4(wo.reliability)} against {b4(wh.reliability)}. "
+     f"It stated a mean risk of {pc(wo.mean_prob)} when {pc(wo.event_rate)} of hours were above 300. In its training months only 2.7% were.")
+figure("winter_weekly.png", "Figure 0: Weekly mean of the stated risk and the observed share of hours above 300 in the winter test (first seed).")
+para(f"The base-rate condition of Section 4.9 explains most of this. Correcting for the true winter rate lowers the Brier score from {b4(wo.brier)} to {b4(wcor.brier)}. The rest, compared with {b4(wrol.brier)} under the weekly map, comes from inputs whose meaning also changed. The weekly map needs no knowledge of the coming season and brings the classifier level with the hybrid "
+     f"({ivt(wrol['diff'], wrol.low95, wrol.high95)}). The fixed map from August and September harms the hybrid most: {b4(W24.loc[(300, CUR, WF), 'brier'])}.")
+osec, o26 = W24.loc[(300, OLDC, WO)], unc["2026"].loc[(OLDC, OWN)]
+para(f"The classifier trained on 2015–2018 behaves differently. Seven years old, on partly different stations, it needs no recalibration: its reliability term is {b4(wold.reliability)}. The planned secondary comparison, with the point forecast trained on the same years, favours it narrowly ({ivt(osec['diff'], osec.low95, osec.high95)}). Two comparisons that were not planned point the same way: "
+     f"it beats the hybrid trained on recent data in this winter ({ivt(osec.vs_hybrid, osec.vs_hybrid_low, osec.vs_hybrid_high)}) and in July to December 2026 ({ivt(o26['diff'], o26['1 week low'], o26['1 week high'])}). It has one seed. Its training data contain four full annual cycles; the winter model's contain none. "
+     "The same own-probability rule therefore worked in July to December 2026, when the training data included the previous winter, and failed here. We conclude that coverage of all seasons matters more than recency, although the two training sets also differ in size and stations.")
+x4o, x4h, x4r = (W24.loc[(400, m, k)] for m, k in ((GFS, WO), (CUR, RO), (GFS, RO)))
+v7o, v7h, v7c = win[72].loc[(300, GFS, WO)], win[72].loc[(300, CUR, RO)], win[72].loc[(300, OLDC, WO)]
+para(f"Severe category. Above 400 ({pc(x4h.event_rate, 1)} of hours) the pattern repeats: the hybrid with the weekly map scores {b4(x4h.brier)}, a classifier trained for this limit {b4(x4o.brier)} with its own probability and {b4(x4r.brier)} with the weekly map, both clearly worse. It had seen only 712 training hours above 400. Point forecasts of the hybrid are {-wh.bias_above_300:.0f} points too low above 300 and {-wh.bias_above_400:.0f} above 400. "
+     f"At 72 h the planned procedure fails more badly ({b4(v7o.brier)} against {b4(v7h.brier)}), and the 2015–2018 classifier scores {b4(v7c.brier)}. The hybrid's mean error is no better than persistence in this winter ({wh.MAE:.1f} against {wh.MAE_persistence:.1f} at 24 h), probably because it was trained without a full one.")
+h2("5.D Are the warnings useful?")
+WN = {CUR: "Hybrid, weekly map", GFS: "Classifier 2025, weekly map", OLDC: "Classifier 2015–18, own"}
+RL = {"as many alerts as events": "1×", "twice as many alerts as events": "2×", "four times as many": "4×"}
+def wrow(rule, m):
+    q = warn["winter"].loc[(rule, m)]
+    return [f"{RL[rule]} {WN[m]}", f"{pc(q.detected)} ({100 * q.det_low:.0f}–{100 * q.det_high:.0f})", f"{pc(q.precision)} ({100 * q.pre_low:.0f}–{100 * q.pre_high:.0f})", pc(q.episodes_caught), f"{q.false_alert_hours_per_station_week:.1f}", f"{q.median_run_hours:.0f} h", f"{q.median_lead_hours:.0f} h"]
+table("Table 0: Warnings 24 h ahead for hours at or below 300 when issued, winter test, at equal alert budgets. 1×, 2× and 4× give the number of alert hours relative to event hours. Brackets hold 95% intervals from resampling weeks. False alarms are alert hours without an event, per station and week.",
+      ["Budget and model", "Detected", "Precision", "Episodes caught", "False alarms", "Run", "Lead"], [wrow(k, m) for k in RL for m in WN], [1.6, .9, .9, .75, .65, .5, .6])
+wa = lambda k, m, c: warn["winter"].loc[(k, m), c]
+K1, K2, K4 = RL
+VH = lambda c, m: neg(f"{val.loc[(c, m), 'value']:.2f}")
+figure("warning_value.png", "Figure 0: Winter test. (a) Precision against the share of new hours above 300 detected; the dotted line is the event rate. (b) Relative value of acting on the forecast, by the cost of acting divided by the loss it avoids.")
+para(f"At equal budgets the 2015–2018 classifier detects more at every level, {pc(wa(K1, OLDC, 'detected'))} against {pc(wa(K1, CUR, 'detected'))} for the hybrid when alerts are as many as events. The area under the precision–recall curve for new exceedances is {wold.ap_low:.2f} against {wh.ap_low:.2f}. Warnings remain costly: to detect {pc(wa(K4, OLDC, 'detected'))} of events, "
+     f"four of five alert hours are false, about {wa(K4, OLDC, 'false_alert_hours_per_station_week'):.0f} per station and week.")
+para(f"Whether this is acceptable depends on the action. For measures that cost a tenth of the loss they avoid, such as advice to wear a mask, the relative value is {VH(.1, OLDC)} for the 2015–2018 classifier and {VH(.1, CUR)} for the hybrid. At a ratio of 0.5, such as closing schools or stopping construction might reach, it is {VH(.5, OLDC)} and {VH(.5, CUR)}. "
+     "We see no basis for costly restrictions triggered by these forecasts alone. The cost ratios are illustrations, not estimates.")
+h2("5.E Robustness of the comparisons")
+UR = [("2019", REG, FIX, "2019–20: classifier + region, fixed (planned)"), ("2026", SEV, FIX, "2026: classifier, fixed (planned)"), ("2026", GFS, FIX, "2026: classifier + weather, fixed (planned)"), ("2026", GFS, OWN, "2026: classifier + weather, own"), ("winter", GFS, OWN, "Winter: classifier + weather, own (planned)"), ("2026", OLDC, OWN, "2026: classifier 2015–18, own"), ("winter", OLDC, OWN, "Winter: classifier 2015–18, own")]
+rob = lambda q, t: neg(f"{1000 * q[t + ' low']:+.1f} to {1000 * q[t + ' high']:+.1f}")
+table("Table 0: Brier difference from the hybrid (×1000) under other resampling schemes. All columns are 95% intervals. The hybrid uses the fixed map where the model does, else the weekly map.",
+      ["Period and model", "Diff.", "1 week", "4 weeks", "Stations", "Weeks and stations"],
+      [[n, neg(f"{1000 * q['diff']:+.1f}"), rob(q, "1 week"), rob(q, "4 weeks"), rob(q, "stations"), rob(q, "weeks and stations")] for k, m, h_, n in UR for q in [unc[k].loc[(m, h_)]]], [1.7, .65, .85, .85, .85, .85])
+hp = lambda k, m: f"{unc[k].loc[(m, FIX), 'p_holm']:.4f}".rstrip("0") if unc[k].loc[(m, FIX), "p_holm"] < .01 else f"{unc[k].loc[(m, FIX), 'p_holm']:.2f}"
+para(f"The conclusions do not depend on the block length. After Holm's correction the two planned comparisons of 2019–2020 stay significant (p = {hp('2019', SEV)} without and {hp('2019', REG)} with regional inputs), and none of the three of 2026 is (p ≥ {hp('2026', SEV)}). The advantage of the 2015–2018 classifier in July to December 2026 just reaches zero when weeks and stations are resampled together, and is clearer in the winter. "
+     "Resampling cannot create new seasons, so these intervals understate the uncertainty about other years.")
+RN = ("LightGBM", "XGBoost", "CatBoost")
+table("Table 0: Tuned risk classifiers and further networks: Brier score at 24 h, own probability.", ["Model", "2019–20", "2026"],
+      [[f"{n}, tuned", *[b4(unc[k].loc[(f"Tuned {n}", OWN), "brier"]) for k in ("2019", "2026")]] for n in RN] + [[n, *[b4(fu[k, 24].loc[(n, OWN), "brier"]) if (n, OWN) in fu[k, 24].index else "–" for k in (2019, 2026)]] for n in ("DLinear", "TCN", PAT, GRA)]
+      + [["Classifier of this paper, all inputs", b4(fu[2019, 24].loc[(REG, OWN), "brier"]), b4(fu[2026, 24].loc[(GFS, OWN), "brier"])], ["Hybrid, weekly map", b4(fu[2019, 24].loc[(CUR, ROL), "brier"]), b4(fu[2026, 24].loc[(CUR, ROL), "brier"])]], [2.2, .8, .8])
+para("With the same inputs, tuned LightGBM, XGBoost and CatBoost classifiers score within 0.0005 of each other and of our classifier in both periods. The gain therefore comes from forecasting the event directly and from the inputs, not from a particular library. Among the networks, none beats the boosted trees in 2026.")
 
 h1("6. Discussion and limitations")
-para("Can the forecasts be trusted when it matters most? Partly. Point forecasts cannot: they run low in severe hours. A severe-risk probability can be useful one day ahead, but whether it can be believed depended on how the probability was made. A map fitted a few months earlier, in the wrong season, "
-     "was enough to hide a real gain. The model with the best average score was not always the best calibrated, and the deep networks that looked competitive on one period were overconfident on the next. We suggest that severe-pollution studies report proper scores on all hours, test on more than one period, and "
-     "check the calibration of the raw output before refitting it.")
+para("What we would have claimed without the winter test is the most useful lesson. On July to December 2026, a classifier with weather forecasts and no recalibration looked best, with an interval that excluded zero under every resampling scheme. In the winter before, with training data that held only a few winter days, the same procedure was the wrong choice. "
+     "A single test period, however long its list of hours, contains few independent seasons, and no bootstrap over its weeks can reveal that.")
+para("Three rules follow for practice. Train on at least one full annual cycle, even if the data are old. If that is impossible, refit probabilities every week on outcomes that have arrived, and never carry over a map from another season. Report reliability and resolution separately, because they call for different repairs. The first two rest on exploratory comparisons and need a new test.")
 para("The audit shows that a small oversight can turn a moderate model into an apparently excellent one, and that a very simple reference, here a lookup table, can expose it. We suggest that AQI studies report "
      "persistence, test on later dates, and check whether any input is computed from the target. We do not compare our error values with those of other papers, because they use different cities, periods and tasks.")
-para("Several limits remain. Neither dataset has traffic or emission variables, and Section 5.8 uses observed weather; forecasts enter only in Section 5.9, from one daily run on a coarse grid. The recent test covers July to December only, with one severe season, and rests on an AQI we computed; readings between 2020 and 2025 are too sparse in the archive to show how skill changed in between. The stations also differ between periods, so error values in Sections 5.2 and 5.8 should not be compared directly. In the older file, neighbours are defined by state because it has no coordinates. It also contains AQI values "
+para("Several limits remain. Neither dataset has traffic or emission variables, and Section 5.8 uses observed weather; forecasts enter only in Section 5.9, from one daily run on a coarse grid. The recent data hold two high-pollution seasons, and rest on an AQI we computed, with gas units unresolved at about half of the stations; readings between 2020 and 2025 are too sparse in the archive to show how skill changed in between. The stations also differ between periods, so error values in Sections 5.2 and 5.8 should not be compared directly. In the older file, neighbours are defined by state because it has no coordinates. It also contains AQI values "
      "up to 3,133, well above the usual 500 ceiling; we kept them as recorded. The adaptive method has long-run coverage behaviour but no exact guarantee for each hour, station or category. "
-     "Our comparison leaves out the optional score model of conformal PID, so a fuller version might do better. The rolling map and own-probability results were prompted by the planned test, so they need confirmation on new data. The transformers were trained with limited compute, and larger or tuned versions may do better. Finally, the study replays past data and is not a live warning service.")
+     "Our comparison leaves out the optional score model of conformal PID, so a fuller version might do better. The winter months had been training data in an earlier part of the project, and their monthly counts of high hours were known, so the winter test was unscored but not fully blind. The networks were trained with limited compute, and larger or tuned versions may do better. Finally, the study replays past data and is not a live warning service.")
 h1("7. Conclusion")
-para(f"Without target leakage, AQI forecasting for India is harder than the earlier version of this work suggested, but useful skill remains: the hybrid beats persistence at every horizon and at unseen stations, and a model trained on 2015–2018 still does so in 2026. Average skill is not enough for warnings. "
-     f"Point forecasts run low above an AQI of 300. A classifier for that risk improved the 24 h Brier score in 2019–2020 and ranked risky hours better in 2026, but did not meet our planned criterion there, most likely because its probabilities had been refitted on an unrepresentative season. Used directly with archived weather "
-     f"forecasts, it was {pc(-own['diff'] / best.brier)} better than the best version of the hybrid. For intervals, a separate online margin per AQI category kept coverage close to its target. A live trial over a full year, with the analysis plan fixed in advance, is the most important next step.")
+para(f"Without target leakage, AQI forecasting for India is harder than an earlier version of this work suggested, but useful skill remains one to three days ahead in most periods. Average skill is not enough for warnings: point forecasts run low above an AQI of 300, and stated risks can fail when the season changes. The variant we had selected on 2026 data lost to a simpler hybrid in a planned test on an unscored winter, "
+     f"because its training data held no full winter, not because it ranked hours badly. A classifier trained on four full years, although seven years old, stated reliable risks in both recent periods. For intervals, a separate online margin per AQI category kept coverage close to its target. The next step is a live test over a full year, with one classifier trained on all available years and its plan fixed in advance.")
 h1("Data and code availability")
 para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], and the OpenAQ public archive for 2025–2026[39] and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-.", AL.LEFT)
 h1("Acknowledgment")
@@ -556,7 +694,6 @@ REFS = {
     12: "A. A. M. Ahmed *et al.*, “An advanced deep learning predictive model for air quality index forecasting with remote satellite-derived hydro-climatological variables,” *Sci. Total Environ.*, 2024.",
     13: "A. Barthwal and A. K. Goel, “Advancing air quality prediction models in urban India: A deep learning approach integrating DCNN and LSTM architectures for AQI time-series classification,” *Model. Earth Syst. Environ.*, vol. 10, pp. 2935–2955, 2024.",
     14: "A. M. Soe, S. S. M. Than, and A. H. Maw, “Analysis of air quality index using Apache Spark framework,” in *Proc. 5th Int. Conf. Adv. Inf. Technol. (ICAIT)*, 2024, doi: 10.1109/ICAIT65209.2024.10754911.",
-    16: "V. Makula and A. Khare, “A machine learning framework with big data analytics for predicting air pollution across cities,” in *Multifaceted Approaches for Data Acquisition, Processing & Communication*, 2024, pp. 50–58, doi: 10.1201/9781003470939-8.",
     20: "A. Kaginalkar, S. Kumar, P. Gargava, N. Kharkar, and D. Niyogi, “SmartAirQ: A big data governance framework for urban air quality management in smart cities,” *Front. Environ. Sci.*, vol. 10, 2022, Art. no. 785129.",
     22: "E. Hossain, M. A. U. Shariff, M. S. Hossain, and K. Andersson, “A novel deep learning approach to predict air quality index,” in *Proc. Int. Conf. Trends Comput. Cogn. Eng.*, 2021, pp. 367–381.",
     23: "Y. Xu, H. Liu, and Z. Duan, “A novel hybrid model for multi-step daily AQI forecasting driven by air pollution big data,” *Air Qual. Atmos. Health*, vol. 13, pp. 197–207, 2020.",
@@ -574,11 +711,20 @@ REFS = {
     38: "N. Jahan, M. Navas T, T. Chakraborty, and M. Panja, “GraphSVR: A graph convolutional support vector regression framework for robust spatiotemporal air pollution forecasting,” 2026, *arXiv:2605.03795*.",
     39: "OpenAQ, “OpenAQ data archive.” [Online]. Available: https://registry.opendata.aws/openaq/. Accessed: Dec. 28, 2026.",
     40: "Central Pollution Control Board, “National air quality index,” New Delhi, India, Control Urban Pollut. Ser. CUPS/82/2014-15, 2014.",
-    41: "S. Lerch, T. L. Thorarinsdottir, F. Ravazzolo, and T. Gneiting, “Forecaster's dilemma: Extreme events and forecast evaluation,” *Statist. Sci.*, vol. 32, no. 1, pp. 106–127, 2017.",
+    41: "S. Lerch, T. L. Thorarinsdottir, F. Ravazzolo, and T. Gneiting, “Forecaster's dilemma: Extreme events and forecast evaluation,” *Statist. Sci.*, vol. 32, no. 1, pp. 106–127, 2017, doi: 10.1214/16-STS588.",
     42: "G. W. Brier, “Verification of forecasts expressed in terms of probability,” *Mon. Weather Rev.*, vol. 78, no. 1, pp. 1–3, 1950.",
-    43: "A. Niculescu-Mizil and R. Caruana, “Predicting good probabilities with supervised learning,” in *Proc. 22nd Int. Conf. Mach. Learn.*, 2005, pp. 625–632.",
+    43: "A. Niculescu-Mizil and R. Caruana, “Predicting good probabilities with supervised learning,” in *Proc. 22nd Int. Conf. Mach. Learn.*, 2005, pp. 625–632, doi: 10.1145/1102351.1102430.",
     44: "A. Vaswani *et al.*, “Attention is all you need,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 30, 2017.",
     45: "Y. Nie, N. H. Nguyen, P. Sinthong, and J. Kalagnanam, “A time series is worth 64 words: Long-term forecasting with transformers,” in *Proc. Int. Conf. Learn. Represent.*, 2023.",
+    47: "A. Zeng, M. Chen, L. Zhang, and Q. Xu, “Are transformers effective for time series forecasting?” in *Proc. AAAI Conf. Artif. Intell.*, vol. 37, no. 9, 2023, pp. 11121–11128, doi: 10.1609/aaai.v37i9.26317.",
+    48: "S. Bai, J. Z. Kolter, and V. Koltun, “An empirical evaluation of generic convolutional and recurrent networks for sequence modeling,” 2018, *arXiv:1803.01271*.",
+    49: "M. Saerens, P. Latinne, and C. Decaestecker, “Adjusting the outputs of a classifier to new a priori probabilities: A simple procedure,” *Neural Comput.*, vol. 14, no. 1, pp. 21–41, 2002, doi: 10.1162/089976602753284446.",
+    50: "A. H. Murphy, “A new vector partition of the probability score,” *J. Appl. Meteorol.*, vol. 12, no. 4, pp. 595–600, 1973.",
+    51: "H. R. Künsch, “The jackknife and the bootstrap for general stationary observations,” *Ann. Statist.*, vol. 17, no. 3, pp. 1217–1241, 1989.",
+    52: "S. Holm, “A simple sequentially rejective multiple test procedure,” *Scand. J. Statist.*, vol. 6, no. 2, pp. 65–70, 1979.",
+    53: "D. S. Richardson, “Skill and relative economic value of the ECMWF ensemble prediction system,” *Q. J. R. Meteorol. Soc.*, vol. 126, no. 563, pp. 649–667, 2000.",
+    54: "T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in *Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining*, 2016, pp. 785–794.",
+    55: "L. Prokhorenkova *et al.*, “CatBoost: Unbiased boosting with categorical features,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 31, 2018.",
     46: "National Oceanic and Atmospheric Administration, “NOAA Global Forecast System (GFS).” [Online]. Available: https://registry.opendata.aws/noaa-gfs-bdp-pds/. Accessed: Dec. 28, 2026.",
 }
 order = []
@@ -598,7 +744,7 @@ for who in ("FIRST", "SECOND", "THIRD"):
     p = para(f"[{who} AUTHOR] [Short biography: degrees with institutions and years, current position, research interests, and a photograph, as the journal requires.]", AL.JUSTIFY, 8, after=6, indent=False)
     p.paragraph_format.space_before = Pt(8 if who == "FIRST" else 0)
 d.core_properties.author = d.core_properties.last_modified_by = ""
-d.core_properties.title = "Can Air Quality Forecasts Be Trusted When It Matters Most?"
+d.core_properties.title = "Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift"
 for z in d.settings.element.findall(qn("w:zoom")):
     z.set(qn("w:percent"), "100")
 d.save(sys.argv[1])

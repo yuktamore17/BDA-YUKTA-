@@ -69,7 +69,7 @@ h2.top{margin-bottom:6px}
 </head>
 <body>
 <header class="band sky" id="now">
-<nav aria-label="Sections"><a href="#now">Map</a><a href="#game">Beat the model</a><a href="#calc">AQI calculator</a><a href="#eras">Then and now</a><a href="#replay">2019–20 replay</a><a href="#leak">Leakage lab</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
+<nav aria-label="Sections"><a href="#now">Map</a><a href="#game">Beat the model</a><a href="#calc">AQI calculator</a><a href="#eras">Then and now</a><a href="#trust">Risk test</a><a href="#replay">2019–20 replay</a><a href="#leak">Leakage lab</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
 <h1>How bad will the air be tomorrow?</h1>
 <p id="lead0">Press play to watch almost two years of air quality across India, or see the newest forecast for each station.</p>
 <div class="panel">
@@ -134,7 +134,20 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band sky" id="replay">
+<section class="band sky" id="trust">
+<div class="two">
+ <div>
+  <h2>A model that barely saw a winter misjudged the next one</h2>
+  <p>Each model stated the chance of AQI above 300 a day ahead, from October 2025 to March 2026. The blue line is the model. The other line is the share of hours that really went above 300. The closer they are, the more you can trust the model.</p>
+  <fieldset><legend>Model</legend><div class="seg" id="tm"></div></fieldset>
+  <p class="note" id="tn"></p>
+ </div>
+ <div class="panel"><svg id="tc" role="img" aria-label="Weekly stated risk and observed share of hours above 300" style="width:100%;height:300px;display:block"></svg>
+ <label for="tw">Week <output id="tl"></output></label><input type="range" id="tw" min="0" value="6" style="width:100%"></div>
+</div>
+</section>
+
+<section class="band" id="replay">
 <h2>Replay the 2019–20 test year</h2>
 <p>Every forecast at 109 stations, including the COVID-19 lockdown. Each one used only what was known at the time.</p>
 <div class="panel">
@@ -155,7 +168,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band" id="leak">
+<section class="band sky" id="leak">
 <div class="two">
  <div>
   <h2>One hidden shortcut made the first model look far better</h2>
@@ -171,7 +184,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band sky" id="models">
+<section class="band" id="models">
 <div class="two">
  <div>
   <h2>A plain average of two models is hard to beat</h2>
@@ -182,7 +195,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band" id="alerts">
+<section class="band sky" id="alerts">
 <div class="two">
  <div>
   <h2>Lower the alarm level to catch more bad-air events</h2>
@@ -195,11 +208,12 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band sky" id="lessons">
+<section class="band" id="lessons">
 <h2>What the study found</h2>
 <div class="stack3">
  <div><h3>Ranges that keep their promise</h3><p>Ranges that adjust by pollution level, learning only from outcomes already seen, stayed within 1.6 points of 90% coverage in every AQI category a day ahead. One fixed margin for everything was off by up to 10.</p></div>
  <div><h3>Works at new stations</h3><p>32 of the 109 stations had no training data at all. The hybrid still beat the no-change forecast there at every lead time.</p></div>
+ <div><h3>Seasons matter more than fresh data</h3><p>A risk model trained on four full years, 2015–2018, gave more reliable chances in 2025–26 than one trained on recent months with almost no winter.</p></div>
  <div><h3>Extra cleverness did not pay</h3><p>A neural gate and online re-weighting gave no reliable gain over the plain average. They are reported as negative results.</p></div>
 </div>
 <p class="note">A research project, not an official warning service; don't use it for health decisions. Data: CPCB measurements from "Air Quality Data in India (2015–2020)" on Kaggle, and from OpenAQ's public archive for 2025–2026. The replay chart shows every sixth hour.</p>
@@ -301,9 +315,9 @@ const get=n=>fetch('data/'+n).then(r=>{if(!r.ok)throw 0;return r.json()});
 
 /* line chart shared by the station panel and the game */
 function plot(g,series,o){const W=g.clientWidth,h=g.clientHeight,L=38,B=24,T=8,{t0,t1}=o;if(!W)return;
- const vals=[...series.flat().map(p=>p[1]),...(o.pts||[]).flatMap(p=>[p.v,p.hi])].filter(v=>v!=null),top=Math.max(120,...vals)*1.08;
+ const vals=[...series.flat().map(p=>p[1]),...(o.pts||[]).flatMap(p=>[p.v,p.hi])].filter(v=>v!=null),top=Math.max(o.min||120,...vals)*1.08;
  const x=t=>L+(t-t0)/(t1-t0)*(W-L-8),y=v=>T+(1-v/top)*(h-T-B);g.setAttribute('viewBox',`0 0 ${W} ${h}`);g.replaceChildren();
- const st=[50,100,200].find(s=>top/s<=4)||200;for(let v=0;v<top;v+=st)g.append(el('line',{x1:L,x2:W-8,y1:y(v),y2:y(v),stroke:'var(--line)'}),el('text',{x:L-6,y:y(v)+5,'text-anchor':'end'},v));
+ const st=o.step||[50,100,200].find(s=>top/s<=4)||200;for(let v=0;v<top;v+=st)g.append(el('line',{x1:L,x2:W-8,y1:y(v),y2:y(v),stroke:'var(--line)'}),el('text',{x:L-6,y:y(v)+5,'text-anchor':'end'},v+(o.unit||'')));
  const D=864e5,days=(t1-t0)/D,step=Math.ceil(days/(W/70));let k=0;for(let t=Math.ceil(t0/D)*D;t<t1;t+=D)if(k++%step===0&&x(t)<W-34)g.append(el('text',{x:x(t),y:h-5},fmt(new Date(t),{day:'numeric',month:'short'})));
  if(o.mark)g.append(el('line',{x1:x(o.mark),x2:x(o.mark),y1:T,y2:h-B,stroke:'var(--soft)','stroke-dasharray':'3 3'}));
  series.forEach((s,i)=>{let d='',pen=false,last=0;for(const[t,v]of s){if(v==null||(pen&&t-last>(o.gap||4*36e5))){pen=false;if(v==null)continue}d+=(pen?'L':'M')+x(t).toFixed(1)+' '+y(v).toFixed(1);pen=true;last=t}
@@ -389,6 +403,12 @@ function calc(){let best=[-1];for(const d of $('sls').children){const i=d.childr
 const pre={'Clean monsoon day':[15,35,12,25,.5,6],'Traffic rush':[55,110,150,30,2.4,14],'Dust storm':[70,460,25,50,1,12],'Winter smog':[290,420,90,20,3,18]};
 $('presets').replaceChildren(...Object.entries(pre).map(([n,v])=>{const b=document.createElement('button');b.type='button';b.className='btn alt';b.textContent=n;b.onclick=()=>{[...$('sls').children].forEach((d,k)=>d.children[1].value=v[k]);calc()};return b}));calc();
 
+/* risk test on the winter of 2025-26 */
+get('winter.json').then(T=>{let m=0;const w=T.week.map(d=>utc(d+'T00:00')),go=()=>{const i=+$('tw').value,q=T.models[m];
+ plot($('tc'),[w.map((t,k)=>[t,T.observed[k]]),w.map((t,k)=>[t,q.risk[k]])],{t0:w[0],t1:w.at(-1),min:45,step:10,unit:'%',gap:20*864e5,mark:w[i],pts:[{t:w[i],v:q.risk[i],c:'#257de0'},{t:w[i],v:T.observed[i],c:'var(--ink)'}]});
+ $('tl').textContent=`of ${fmt(new Date(w[i]),{day:'numeric',month:'long',year:'numeric'})}: stated ${Math.round(q.risk[i])}%, happened ${Math.round(T.observed[i])}%`;
+ $('tn').textContent=`${q.note} Error of the stated chance (Brier score, lower is better): ${q.brier.toFixed(3)}.`};
+ $('tw').max=w.length-1;$('tw').oninput=go;segs('tm',T.models.map((q,k)=>[k,q.name]),()=>m,v=>{m=v;go()});new ResizeObserver(go).observe($('tc'));go()}).catch(()=>{});
 /* then and now */
 let eh=24;const nm=[['Persistence','No change'],['Frozen 2015-18','Trained 2015–18'],['Retrained 2025-26','Trained 2025–26'],['+ weather','With weather'],['+ weather + upwind','With upwind air'],['Hybrid (full)','Two-model average']];
 get('recent.json').then(R=>{const go=()=>{const r=nm.map(([k,n])=>[n,R.models.find(q=>q.horizon===eh&&q.model===k).MAE,k==='Frozen 2015-18']),mx=Math.max(...r.map(q=>q[1])),h=$('erabars');

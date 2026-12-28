@@ -1,4 +1,4 @@
-# Can air quality forecasts be trusted when it matters most?
+# Leakage-aware air quality forecasting under changing conditions
 
 Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on 215 stations with data up to 24 December 2026. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
@@ -25,7 +25,7 @@ A lookup table that sees *only* the category, with no sensor data, scores 0.92. 
 2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
 3. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
 4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
-5. **A severe-pollution risk study** with a plan fixed in advance, archived NOAA weather forecasts and two transformer baselines.
+5. **Three tests of high-pollution risk** with plans fixed in advance, archived NOAA weather forecasts, tuned boosting models and four neural baselines.
 6. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
 7. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
 
@@ -78,21 +78,40 @@ The AQI here is computed from concentrations with the official formula, because 
 
 For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 20 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
 
-## Can it be trusted when it matters most?
+## Can the risk of high pollution be trusted?
 
-The plan and the success rule for this part were [written down first](PROTOCOL.md). The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is better. *Fixed* probabilities are set once on earlier months, *weekly* ones are refitted on recent outcomes, and *own* ones come straight from the model.
+"High pollution" means an AQI above 300, the official categories Very Poor and Severe. We ran three tests with [plans written down first](PROTOCOL.md).
+
+**The winter test overturned our own earlier finding.** On July to December 2026 the best model was a risk classifier with weather forecasts, used without correction. On October 2025 to March 2026, a winter no model had been scored on, the same procedure failed, because its training months held only a few winter days. Brier score 24 hours ahead; lower is better:
+
+| Model on the winter test | Brier score | Stated risk (observed: 20%) |
+|---|---|---|
+| Risk classifier trained February to July 2025, own probability (the planned choice) | 0.084 | 12% |
+| Hybrid, probabilities set once in August and September | 0.125 | 8% |
+| Hybrid, probabilities refitted weekly | 0.062 | 21% |
+| **Risk classifier trained on 2015–2018, own probability** | **0.053** | 21% |
+
+![Stated and observed risk by week](results/figures/winter_weekly.png)
+
+So far, training data that cover every season mattered more than recent data, and weekly refitting is the safe choice when a season is missing. This part is exploratory and needs a new test.
+
+**Warnings still raise many false alarms.** With as many alerts as events, the best model finds 45% of new hours above 300, and 45% of its alerts are right.
+
+### The earlier planned test
+
+The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is better. *Fixed* probabilities are set once on earlier months, *weekly* ones are refitted on recent outcomes, and *own* ones come straight from the model.
 
 | Model | 2019–20 fixed | 2019–20 weekly | 2019–20 own | 2026 fixed | 2026 weekly | 2026 own |
 |---|---|---|---|---|---|---|
 | Current hybrid | 0.0385 | 0.0367 | – | 0.0320 | 0.0311 | – |
-| Severe-risk model | 0.0369 | 0.0360 | 0.0362 | 0.0310 | 0.0304 | 0.0300 |
+| Risk classifier | 0.0369 | 0.0360 | 0.0362 | 0.0310 | 0.0304 | 0.0300 |
 | + regional inputs | 0.0366 | 0.0359 | 0.0361 | 0.0330 | 0.0306 | 0.0305 |
 | **+ weather forecasts** | – | – | – | 0.0324 | 0.0299 | 0.0296 |
 | Patch transformer | 0.0370 | 0.0364 | 0.0362 | 0.0332 | 0.0335 | 0.0392 |
 | Graph transformer | 0.0387 | 0.0374 | 0.0383 | 0.0340 | 0.0333 | 0.0427 |
 
 - **The planned test was passed in 2019–2020 but not in 2026.**
-- **Exploratory finding:** weather forecasts help in 2026 once probabilities are refitted weekly or taken straight from the model. Setting them once on April to June data hid that gain.
+- Weather forecasts helped in 2026 once probabilities were refitted weekly or taken straight from the model. The second option is the one that failed in winter.
 - **The transformers were overconfident in 2026.** Linking nearby stations did not help them.
 - At 72 h no model was clearly better than the hybrid at its best.
 
@@ -100,7 +119,7 @@ The plan and the success rule for this part were [written down first](PROTOCOL.m
 
 ### What did not work
 
-- **Severe pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
+- **High pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
 - A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
 - Adaptive alert thresholds raised more alerts without a better trade-off.
 - The upwind-neighbour input gave no clear gain at 24 and 72 h.
@@ -109,8 +128,10 @@ The plan and the success rule for this part were [written down first](PROTOCOL.m
 ## Limits
 
 - This is a research project, not a warning service. Do not use it for health decisions.
-- There are no traffic inputs, and weather forecasts are used only in the severe-pollution study.
-- The 2026 test covers July to December only. Point results average three random seeds; ranges and alerts use one.
+- There are no traffic inputs, and weather forecasts are used only in the high-pollution study.
+- The recent data hold two high-pollution seasons. The winter months had been training data before, so that test was unscored but not fully blind.
+- The AQI for 2025–2026 is computed. The units of some gases could not be confirmed at about half of the stations; particles set 99% of the hours above 300, so this matters little there.
+- Point results average three random seeds; ranges and alerts use one.
 - The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
 - The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
 
@@ -151,15 +172,22 @@ for h in 1 6 24 72; do
 done
 python scripts/14_recent_seeds.py --summary
 python scripts/17_diagnostics.py
-# severe-pollution study; the transformers take several hours on a CPU
+# high-pollution study; the transformers take several hours on a CPU
 for p in 2019 2026; do
   for h in 24 72; do python scripts/19_severe.py --period $p --horizon $h; done
   for s in 0 1 2; do
-    python scripts/20_deep_baselines.py --period $p --seed $s
-    python scripts/20_deep_baselines.py --period $p --seed $s --graph
+    for n in patch graph linear tcn; do python scripts/20_deep_baselines.py --period $p --seed $s --net $n; done
   done
   for h in 24 72; do python scripts/21_severe_followup.py --period $p --horizon $h; done
 done
+for h in 24 72; do python scripts/23_winter_test.py --horizon $h; done
+python scripts/23_winter_test.py --horizon 24 --old-on-2026
+python scripts/24_aqi_checks.py
+for p in 2019 2026; do python scripts/25_tuned_baselines.py --period $p; done
+for p in 2019 2026 winter; do python scripts/26_warning_value.py --period $p; done
+python scripts/27_split_manifest.py
+python scripts/28_framework_figures.py
+python scripts/29_explain_risk.py
 python scripts/22_severe_figures.py
 python scripts/13_build_live_site.py
 python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
@@ -169,7 +197,7 @@ The last command builds the paper in IEEE journal style. The full run was done o
 
 ## Website
 
-An animated station map with forecasts, a "beat the model" game, an AQI calculator, and a replay of the 2019–2020 test year. The forecasts are saved files made from data up to 24 December 2026; the **Check for newer readings** button loads newer measurements and scores them. To make new forecasts, rerun scripts 10 to 13.
+An animated station map with forecasts, a "beat the model" game, an AQI calculator, a week-by-week view of the winter risk test, and a replay of the 2019–2020 test year. The forecasts are saved files made from data up to 24 December 2026; the **Check for newer readings** button loads newer measurements and scores them. To make new forecasts, rerun scripts 10 to 13.
 
 View it on your computer:
 

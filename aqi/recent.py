@@ -126,11 +126,14 @@ WEATHER = ["wind_from_e", "wind_from_n", "wind_speed", "calm", "temp", "rh", "te
 UPWIND = ["near_aqi", "near_pm", "near_gap", "up_aqi", "up_pm", "up_gap", "up_pm_trend6"]
 
 
-def recent_masks(origin, h):
+def recent_masks(origin, h, train_end=TRAIN_END, test_start=TEST_START, test_end=None):
     """Chronological parts for 2025-2026, purged as in aqi/splits.py."""
     end = origin + pd.Timedelta(hours=h)
     size = pd.Timedelta(days=BLOCK_DAYS)
-    block = (origin - TRAIN_END) // size
-    mid = (origin >= TRAIN_END) & (end < TEST_START) & (block == (end - TRAIN_END) // size)
-    return {"train": (end < TRAIN_END).to_numpy(), "gate": (mid & (block % 2 == 0)).to_numpy(),
-            "calib": (mid & (block % 2 == 1)).to_numpy(), "test": (origin >= TEST_START).to_numpy()}
+    block = (origin - train_end) // size
+    mid = (origin >= train_end) & (end < test_start) & (block == (end - train_end) // size)
+    test = origin >= test_start
+    if test_end is not None:
+        test &= end < test_end
+    return {"train": (end < train_end).to_numpy(), "gate": (mid & (block % 2 == 0)).to_numpy(),
+            "calib": (mid & (block % 2 == 1)).to_numpy(), "test": test.to_numpy()}

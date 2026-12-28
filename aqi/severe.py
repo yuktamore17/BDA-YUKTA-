@@ -89,3 +89,23 @@ def event_scores(score, prob, event, low, budget):
     above, tie = s > cut, s == cut                       # share the remaining alerts among ties
     hits = e[above].sum() + e[tie].mean() * (budget - above.sum())
     return {**r, "detected_at_budget": hits / e.sum(), "precision_at_budget": hits / budget}
+
+
+def murphy(prob, event, bins=20):
+    """Brier score split into reliability (lower is better), resolution (higher is better) and uncertainty.
+
+    BS = REL - RES + UNC up to the spread of forecasts inside a bin (Murphy 1973). Bins hold equal numbers of forecasts.
+    """
+    o = np.argsort(prob, kind="stable")
+    b = np.empty(len(prob), int)
+    b[o] = np.arange(len(prob)) * bins // len(prob)
+    n = np.bincount(b, minlength=bins)
+    f, e = np.bincount(b, prob, bins) / n, np.bincount(b, event, bins) / n
+    m, w = event.mean(), n / len(prob)
+    return {"reliability": float((w * (f - e) ** 2).sum()), "resolution": float((w * (e - m) ** 2).sum()), "uncertainty": float(m * (1 - m))}
+
+
+def shift_base_rate(prob, old, new):
+    """Correct a probability for a change of base rate, assuming the inputs of events and non-events keep their distributions."""
+    z = np.log(prob / (1 - prob)) + np.log(new / (1 - new)) - np.log(old / (1 - old))
+    return 1 / (1 + np.exp(-z))
