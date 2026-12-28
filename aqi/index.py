@@ -19,12 +19,21 @@ BREAKS = {                                           # ug/m3, CO in mg/m3
 }
 
 
-def cpcb_aqi(g):
-    """AQI for one station. `g` has an unbroken hourly index and concentration columns."""
+def cpcb_aqi(g, average="concentration"):
+    """AQI for one station. `g` has an unbroken hourly index and concentration columns.
+
+    average="concentration" follows the written rule: average the readings, then look up the sub-index.
+    average="index" looks up a sub-index for every hour and averages those. It reproduces the hourly
+    values CPCB publishes, which are lower near 300 when readings vary within the day.
+    """
     sub = pd.DataFrame(index=g.index)
     for p, b in BREAKS.items():
         if p in g:
             w, need = (8, 6) if p in ("CO", "O3") else (24, 16)
-            sub[p] = np.interp(g[p].rolling(w, min_periods=need).mean(), b, LEVELS, left=np.nan)
+            if average == "index":
+                hourly = pd.Series(np.interp(g[p], b, LEVELS, left=np.nan), g.index)
+                sub[p] = hourly.rolling(w, min_periods=need).mean()
+            else:
+                sub[p] = np.interp(g[p].rolling(w, min_periods=need).mean(), b, LEVELS, left=np.nan)
     pm = sub[[c for c in ("PM2.5", "PM10") if c in sub]].notna().any(axis=1)
     return sub.max(axis=1).where(pm & (sub.notna().sum(axis=1) >= 3))

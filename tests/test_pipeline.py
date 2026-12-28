@@ -12,7 +12,7 @@ from aqi.features import add_calendar, bucketize, build_features, feature_column
 from aqi.gate import global_weights
 from aqi.index import cpcb_aqi
 from aqi.online import online_combine
-from aqi.recent import GASES, base_features, clean, spatial_features
+from aqi.recent import GASES, base_features, clean, drop_stuck, spatial_features
 from aqi.metrics import block_bootstrap_diff
 from aqi.severe import gfs_windows, region_shares
 from aqi.splits import split_masks
@@ -236,3 +236,34 @@ def test_winter_parts_never_overlap_and_targets_stay_inside():
     assert (np.sum(list(m.values()), 0) <= 1).all()
     end = t + pd.Timedelta(hours=72)
     assert end[m["train"]].max() < w.DATES["train_end"] and end[m["calib"]].max() < w.DATES["test_start"] <= t[m["test"]].min() and end[m["test"]].max() < w.DATES["test_end"]
+
+
+def test_two_readings_of_the_aqi_rule():
+    i = pd.date_range("2025-01-01", periods=24, freq="h")
+    flat = pd.DataFrame({"PM2.5": 100.0, "NO2": 20.0, "SO2": 10.0}, i)
+    assert cpcb_aqi(flat).iloc[-1] == pytest.approx(cpcb_aqi(flat, "index").iloc[-1])
+    varied = flat.assign(**{"PM2.5": np.where(np.arange(24) % 2, 40.0, 220.0)})              # mean 130
+    assert cpcb_aqi(varied).iloc[-1] == pytest.approx(300 + 10 / 130 * 100)
+    assert cpcb_aqi(varied, "index").iloc[-1] == pytest.approx((50 + 10 / 30 * 50 + 300 + 100 / 130 * 100) / 2)
+
+
+def test_holdout_windows_end_before_the_quarter_and_held_out_weeks_are_purged():
+    sys.path.insert(0, "scripts")
+    H = importlib.import_module("31_holdout")
+    t = pd.Series(pd.date_range("2018-01-01", "2024-12-31", freq="3h"))
+    for q in H.QUARTERS:
+        for name, (a, b) in H.windows(q).items():
+            tr, ga = H.split_window(t, a, b)
+            out = t + pd.Timedelta(hours=24)
+            assert out[np.r_[tr, ga]].max() < b <= q.start_time and t[np.r_[tr, ga]].min() >= a
+            assert name != "C" or b == q.start_time - pd.DateOffset(years=1)
+            weeks = lambda i: set((np.r_[t[i].to_numpy(), out[i].to_numpy()] - np.datetime64(a)) // np.timedelta64(7, "D"))
+            assert not weeks(tr) & weeks(ga)
+
+
+def test_live_cleaning_never_uses_later_hours():
+    s = pd.Series([1.0, 2, 3, *[7.0] * 30, 4, 5])
+    full, live = drop_stuck(s), drop_stuck(s, live=True)
+    assert full.isna().sum() == 30 and live.isna().sum() == 7                # live: from the 24th repeat on
+    for t in range(1, len(s)):
+        pd.testing.assert_series_equal(drop_stuck(s[:t], live=True), live[:t])

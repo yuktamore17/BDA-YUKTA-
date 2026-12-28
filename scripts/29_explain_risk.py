@@ -46,9 +46,33 @@ imp = C.abs().mean().sort_values(ascending=False)
 top = list(imp.index[:12])
 t = meta["Datetime"].to_numpy()[te[pick]].astype("datetime64[M]").astype(int) % 12 + 1
 S = pd.DataFrame({n: C[k].abs().mean() for n, k in (("Monsoon", np.isin(t, [7, 8, 9])), ("Post-monsoon", np.isin(t, [10, 11])), ("December", t == 12))})
+season = list(S)
+st = pd.read_json("data/recent_stations.json").T
+sid = meta["StationId"].to_numpy()[te[pick]].astype(int)
+lat, lon = st["lat"].reindex(sid).to_numpy(float), st["lon"].reindex(sid).to_numpy(float)
+plain = (lat > 24) & (lat < 32.5) & (lon > 74) & (lon < 88.5)
+out, start = y[te[pick]], X["aqi"].to_numpy()[te[pick]]
+groups = {"Indo-Gangetic Plain": plain, "Elsewhere": ~plain, "AQI later above 300": out > 300, "AQI later above 400": out > 400, "Rise from below 300 to above": (start <= 300) & (out > 300)}
+for n, k in groups.items():
+    S[n] = C[k].abs().mean()
 S = S / S.sum()
+print({n: int(k.sum()) for n, k in groups.items()})
+fig, ax = plt.subplots(figsize=(3.5, 3.3))
+A = 100 * S.loc[imp.index[:11]]
+A.loc["weather"] = 100 * S.loc[GFS].sum()
+ax.imshow(A, cmap="Blues", aspect="auto", vmin=0, vmax=A.to_numpy().max() * 1.15)
+for (i, j), v in np.ndenumerate(A.to_numpy()):
+    ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=6.6, color="white" if v > .6 * A.to_numpy().max() else "#191919")
+ax.set_yticks(range(len(A)), [label(c) for c in A.index[:-1]] + ["All weather forecasts"], fontsize=6.8)
+ax.set_xticks(range(A.shape[1]), [{"AQI later above 300": "Later above 300", "AQI later above 400": "Later above 400", "Rise from below 300 to above": "Rises above 300"}.get(c, c) for c in A], rotation=40, ha="right", fontsize=6.8)
+ax.tick_params(length=0)
+for k in ax.spines.values():
+    k.set_visible(False)
+ax.axhline(len(A) - 1.5, color="white", lw=2)
+plt.savefig("results/figures/risk_shap_groups.png")
+plt.close()
 S.assign(all=imp / imp.sum()).loc[imp.index].to_csv("results/risk_shap_2026.csv")
-print("weather share by season", S.loc[GFS].sum().round(3).to_dict(), "| all", round(imp[GFS].sum() / imp.sum(), 3))
+print("weather share by season", S[season].loc[GFS].sum().round(3).to_dict(), "| all", round(imp[GFS].sum() / imp.sum(), 3))
 
 fig, ax = plt.subplots(figsize=(3.5, 3.6))
 sub = rng.choice(len(Z), 4000, replace=False)
@@ -69,7 +93,7 @@ plt.savefig("results/figures/risk_shap.png")
 plt.close()
 
 # dependence on the forecast mixing height, and two single forecasts
-fig, ax = plt.subplots(3, 1, figsize=(3.5, 5.2), gridspec_kw={"height_ratios": [1.25, 1, 1]})
+fig, ax = plt.subplots(3, 1, figsize=(3.5, 5.5), gridspec_kw={"height_ratios": [1.25, 1, 1]})
 v, s = Z["gfs_hpbl"].to_numpy(float), C["gfs_hpbl"].to_numpy() + C["gfs_hpbl_min"].to_numpy() + C["gfs_vent"].to_numpy()
 ok = np.isfinite(v)
 q = np.quantile(v[ok], np.linspace(0, 1, 21))
@@ -90,16 +114,22 @@ cases = []
 miss = np.flatnonzero(low & (prob < .2) & (meta["Datetime"].dt.month.to_numpy()[te] >= 10))
 miss = miss[np.argsort(prob[miss], kind="stable")]
 for title, i in (("(b) Forecast correctly", np.flatnonzero(low)[np.argmax(prob[low])]), ("(c) Missed", miss[len(miss) // 2])):
-    c = pd.Series(m.predict_proba(X.iloc[[te[i]]], pred_contrib=True)[0, :-1], X.columns)
-    c = c[c.abs().sort_values(ascending=False).index[:6]][::-1]
+    c = m.predict_proba(X.iloc[[te[i]]], pred_contrib=True)[0]
+    base, c = c[-1], pd.Series(c[:-1], X.columns)
+    big = c[c.abs().sort_values(ascending=False).index[:6]][::-1]
+    c = pd.concat([pd.Series({"other": c.sum() - big.sum()}), big])                     # waterfall: from the average up to this forecast
+    left = base + np.r_[0, np.cumsum(c.to_numpy())[:-1]]
     a = ax[1 + len(cases)]
-    a.barh(range(6), c, color=np.where(c > 0, ORANGE, BLUE), height=.65)
-    a.set_yticks(range(6), [f"{label(n)} = {X[n].iloc[te[i]]:.3g}".replace("nan", "missing") for n in c.index], fontsize=6.6)
-    a.axvline(0, color="#191919", lw=.6)
+    a.barh(range(7), c, left=left, color=np.where(c > 0, ORANGE, BLUE), height=.65)
+    end = base + c.sum()
+    assert abs(1 / (1 + np.exp(-end)) - prob[i]) < 1e-6
+    a.axvline(base, color="#8a8a8a", lw=.7, ls=":")
+    a.axvline(end, color="#191919", lw=.8, ls="--")
+    a.set_yticks(range(7), ["All other inputs"] + [f"{label(n)} = {X[n].iloc[te[i]]:.3g}".replace("nan", "missing") for n in big.index], fontsize=6.6)
     r = meta.iloc[te[i]]
     cases.append({"case": title, "station": city[int(r["StationId"])], "origin": str(r["Datetime"]), "aqi_now": now[i], "aqi_24h": y[te][i], "probability": prob[i]})
     a.set_title(f"{title}: AQI {now[i]:.0f} → {y[te][i]:.0f}, stated risk {prob[i] * 100:.0f}%")
-ax[2].set_xlabel("Contribution (log-odds)")
+ax[2].set_xlabel("Log-odds: average forecast (dotted) to this one (dashed)")
 plt.tight_layout()
 plt.savefig("results/figures/risk_cases.png")
 pd.DataFrame(cases).to_csv("results/risk_cases.csv", index=False)

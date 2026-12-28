@@ -37,10 +37,14 @@ def load_clean(path, ids, step=20):
                       for k in range(0, len(ids), step)]).sort_index()
 
 
-def drop_stuck(s, hours=24):
-    """Blank a sensor that repeats exactly the same value for a day or more."""
-    run = s.groupby((s != s.shift()).cumsum()).transform("size")
-    return s.where(run < hours)
+def drop_stuck(s, hours=24, live=False):
+    """Blank a sensor that repeats exactly the same value for a day or more.
+
+    The default blanks the whole run, including hours at which nobody could know yet that the sensor was
+    stuck. That is right for outcomes. Inputs need live=True, which blanks from the `hours`-th repeat on.
+    """
+    run = s.groupby((s != s.shift()).cumsum())
+    return s.where((run.cumcount() + 1 if live else run.transform("size")) < hours)
 
 
 def base_features(g):

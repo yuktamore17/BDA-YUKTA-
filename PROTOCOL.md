@@ -81,6 +81,8 @@ Each is confirmed only if the difference is negative and its 95% interval exclud
 
 **Also reported, not decisive:** B, D, the weekly map for all, scores by quarter and season, AQI > 400, stations that first reported after 2018, and MAE.
 
+**Correction, 28 December 2026, before any score was seen.** While writing an automated leakage check we found that the cleaning step in `aqi/recent.py` blanked a stuck sensor from the first repeated hour, although that is only knowable a day later. In a sample of the archive this hid 0.6% of particulate readings early and changed 0.2% of AQI inputs. Training had started; no model had been scored, and the unfinished predictions were deleted. The inputs of the holdout now drop a stuck sensor only from the 24th repeat on; outcomes keep the full cleaning. Nothing else in the plan changes. The effect on the earlier 2026 results is measured in `scripts/33_replay.py`.
+
 ## Checks added after the second review
 
 These use periods already seen and are descriptive: tail-sensitive losses for the point forecast, a replay with late and missing readings, calibration error, computing cost, explanations by season and region, and two more seeds for the frozen models.

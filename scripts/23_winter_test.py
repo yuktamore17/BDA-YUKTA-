@@ -82,6 +82,26 @@ def old_on_2026(h):
     out.to_parquet(f"data/old_on_2026_h{h}.parquet", index=False)
 
 
+def more_seeds(h, seeds=(1, 2)):
+    """Two more seeds of the 2015-2018 models, for the winter test and (24 h) July to December 2026."""
+    fo, Xo, yo, no = load("data/era_old.parquet", h)
+    O = split_masks(fo["Datetime"], h)
+    a, b = (np.flatnonzero(O[k] & np.isfinite(yo)) for k in ("train", "gate"))
+    f, X, _, now = load("data/era_recent.parquet", h)
+    X, key = X[list(Xo)], pd.MultiIndex.from_frame(f[["StationId", "Datetime"]])
+    files = {k: pd.read_parquet(k) for k in (f"data/winter_h{h}.parquet", *(["data/old_on_2026_h24.parquet"] if h == 24 else []))}
+    rows = {k: key.get_indexer(pd.MultiIndex.from_frame(d[["StationId", "Datetime"]])) for k, d in files.items()}
+    assert all((i >= 0).all() for i in rows.values())
+    for s in seeds:
+        p = fit_lgb(Xo.iloc[a], (yo - no)[a], Xo.iloc[b], (yo - no)[b], random_state=SEED + s)
+        m = classifier(Xo.iloc[a], (yo > 300)[a].astype(float), Xo.iloc[b], (yo > 300)[b].astype(float), SEED + s)
+        for k, i in rows.items():
+            files[k][f"{OLDP}|{s}"], files[k][f"{OLD}|{s}"] = now[i] + p.predict(X.iloc[i]), m.predict(X.iloc[i], raw_score=True)
+        print(h, "seed", s, flush=True)
+    for k, d in files.items():
+        d.to_parquet(k, index=False)
+
+
 def score(h):
     d = pd.read_parquet(f"data/winter_h{h}.parquet")
     part, t, y, now = d["part"].to_numpy(), d["Datetime"].to_numpy(), d["y"].to_numpy(float), d["aqi"].to_numpy(float)
@@ -140,10 +160,13 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--score-only", action="store_true")
     ap.add_argument("--old-on-2026", action="store_true")
+    ap.add_argument("--more-seeds", action="store_true", help="add two seeds of the 2015-2018 models, then score")
     a = ap.parse_args()
     if a.old_on_2026:
         old_on_2026(a.horizon)
         raise SystemExit
-    if not a.score_only:
+    if a.more_seeds:
+        more_seeds(a.horizon)
+    elif not a.score_only:
         train(a.horizon, a.seeds)
     score(a.horizon)
