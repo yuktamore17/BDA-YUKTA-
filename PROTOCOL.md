@@ -56,3 +56,31 @@ Written on 28 December 2026 after an outside review, and pushed before any model
 ## Further analyses after the review
 
 These use test periods already seen and are descriptive: block lengths of one, two and four weeks, resampling of stations, Holm correction over the comparisons in the planned test, precision and recall, alert burden, economic value, tuned boosting baselines, a linear and a convolutional network, and checks of the computed AQI and of gas units.
+
+## Independent holdout, July 2020 to December 2024
+
+Written on 28 December 2026 and pushed before the holdout table was built or any model below was trained. While looking for official AQI values we found a public copy of CPCB's own hourly archive (github.com/Vonter/india-cpcb-aqi). It covers July 2020 to December 2024, which no part of this project has used. So far we have looked only at the number of stations, hours and hours above 300 per year, and at how well the archive agrees with our data in periods already used (from February 2025).
+
+**Data.** Hourly PM2.5, PM10, NO, NO2, SO2, O3 and CO, cleaned as in `aqi/recent.py`. Readings are labelled by the start of the hour, so they are moved to the end of the hour, when they are known. Every third hour is kept. The outcome is the AQI computed by the same formula as elsewhere in the paper. Every comparison is repeated with CPCB's published AQI as the outcome.
+
+**Folds.** Eighteen calendar quarters. For each quarter, LightGBM classifiers for P(AQI > 300 at t + 24 h) with the same inputs and settings as before are trained on outcomes known before the quarter starts:
+
+- *A, latest half year*: the six months before the quarter.
+- *B, latest full year*: the twelve months before the quarter.
+- *C, older full year*: twelve months that end one year before the quarter.
+- *D, all*: everything since January 2018.
+
+A, B and C get the same number of rows, drawn at random. Every fifth week of the training window is held out for early stopping and as the starting data of the weekly map. A LightGBM point forecast is also trained on window A. The *frozen* classifier is the one trained on 2015–2018 in the winter test, unchanged.
+
+**Hypotheses**, both on the Brier score over all test hours, with 1,000 resamples of whole weeks and Holm's correction over the two:
+
+1. *Season coverage beats recency*: C has a lower score than A, each with its own probability.
+2. *The frozen classifier needs no recalibration*: with its own probability it has a lower score than the point forecast of window A under the weekly map.
+
+Each is confirmed only if the difference is negative and its 95% interval excludes zero after correction. The results are reported whatever they are.
+
+**Also reported, not decisive:** B, D, the weekly map for all, scores by quarter and season, AQI > 400, stations that first reported after 2018, and MAE.
+
+## Checks added after the second review
+
+These use periods already seen and are descriptive: tail-sensitive losses for the point forecast, a replay with late and missing readings, calibration error, computing cost, explanations by season and region, and two more seeds for the frozen models.
