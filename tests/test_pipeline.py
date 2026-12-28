@@ -10,6 +10,7 @@ from aqi.index import cpcb_aqi
 from aqi.online import online_combine
 from aqi.recent import GASES, base_features, clean, spatial_features
 from aqi.metrics import block_bootstrap_diff
+from aqi.severe import gfs_windows, region_shares
 from aqi.splits import split_masks
 
 
@@ -176,3 +177,19 @@ def test_published_rules_reach_target_and_respect_the_delay(method, rate):
     s2 = s.copy()
     s2[hour >= 500] = 1e3                                                  # outcomes known only from hour 524
     assert np.array_equal(q[hour < 524], published_offsets(s2, g, hour, 24, calib, .1, rate, method)[hour < 524])
+
+
+def test_weather_forecasts_only_use_runs_already_available(tmp_path):
+    runs = pd.date_range("2026-01-01", periods=5)
+    g = pd.DataFrame([{"run": r, "lead": k, "StationId": "1", **{c: float(i) for c in ("gfs_temp", "gfs_rh", "gfs_u", "gfs_v", "gfs_hpbl")}}
+                      for i, r in enumerate(runs) for k in range(6, 103, 6)])
+    g.to_parquet(tmp_path / "g.parquet")
+    t = pd.to_datetime(["2026-01-03 05:00", "2026-01-03 06:00", "2026-01-04 05:00"])
+    w = gfs_windows(pd.DataFrame({"StationId": "1", "Datetime": t}), 24, tmp_path / "g.parquet")
+    assert w["gfs_temp"].tolist() == [1, 2, 2]
+
+
+def test_region_share_leaves_out_the_station_itself():
+    m = pd.DataFrame({"Datetime": pd.Timestamp("2026-01-01"), "StationId": ["a", "b", "c"]})
+    r = region_shares(m, np.array([350., 100., 250.]), np.ones((3, 3)))
+    assert r["reg300"].tolist() == [0, .5, .5] and r["reg200"].tolist() == [.5, 1, .5]
