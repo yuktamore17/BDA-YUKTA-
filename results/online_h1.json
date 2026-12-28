@@ -1,0 +1,22 @@
+{
+ "horizon": 1,
+ "chosen": {
+  "group": "station",
+  "experts": "strong",
+  "eta": 0.03,
+  "gamma": 0.995,
+  "lr": 0
+ },
+ "calib_MAE": 3.4588445564011723,
+ "calib_MAE_equal_average": 3.5053761129026615,
+ "test_MAE": {
+  "Equal average": 2.498,
+  "Online: weights only": 2.484,
+  "Online: bias only": 2.498,
+  "Online hybrid": 2.484
+ },
+ "mean_weights": {
+  "LightGBM": 0.414,
+  "Wide & Deep": 0.586
+ }
+}

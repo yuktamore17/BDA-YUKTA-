@@ -1,0 +1,109 @@
+# Air quality forecasting for India: leak-free, multi-horizon, with ranges that adapt
+
+Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
+
+- **Paper:** [`paper/Leakage_Free_AQI_Forecasting.docx`](paper/Leakage_Free_AQI_Forecasting.docx)
+- **Interactive website:** [`docs/`](docs/) (see [Website](#website))
+
+![24-hour forecasts during a Delhi pollution episode](results/figures/episode_example.png)
+
+## Why this version exists
+
+The [first version](original/) reported R² = 0.94, but one of its inputs was the AQI category, which is computed from the AQI it had to predict. Rebuilding that experiment and removing the shortcut shows how much it mattered:
+
+| Test | R² with the category input | R² without it |
+|---|---|---|
+| Random rows (original design) | 0.95 | **0.78** |
+| Later dates | 0.90 | **0.56** |
+| New stations | 0.94 | **0.71** |
+
+A lookup table that sees *only* the category, with no sensor data, scores 0.92. The first version also dropped every incomplete row, which kept 8% of the data and 20 of the 110 stations.
+
+## What is new
+
+1. **Leakage audit** that measures the effect of each shortcut.
+2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
+3. **Delay-aware, regime-adaptive prediction ranges.** Each AQI category has its own margin, which updates online using only outcomes that have already arrived ([`aqi/conformal.py`](aqi/conformal.py)).
+4. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
+5. **Tests that guard against leakage.** One corrupts all future data and checks that no past feature changes.
+
+## Results on the test year
+
+**Accuracy.** Mean absolute error in AQI points; lower is better.
+
+| Model | 1 h | 6 h | 24 h | 72 h |
+|---|---|---|---|---|
+| Persistence (no change) | 3.12 | 16.06 | 33.09 | 49.47 |
+| GRU (trained on a 300,000-row sample) | 2.96 | 12.93 | 30.87 | 47.21 |
+| LightGBM | 2.57 | 11.90 | 30.14 | 43.94 |
+| Wide & Deep | 2.50 | 11.96 | 29.89 | 43.46 |
+| **Hybrid (equal average)** | **2.50** | **11.67** | **29.55** | **43.02** |
+| Improvement over persistence | 20% | 27% | 11% | 13% |
+
+**90% ranges.** The worst gap is the largest coverage error in any AQI category, in percentage points.
+
+| Method | Worst gap, 24 h | Worst gap, 72 h |
+|---|---|---|
+| One fixed margin | 10.0 | 22.6 |
+| **Regime-adaptive (proposed)** | **1.6** | **3.3** |
+
+![Coverage by category and month](results/figures/interval_coverage.png)
+
+**Alerts, 24 h ahead.** Setting the alert level on 2019 calibration data raises detection from 21% to 83% (target 80%). Precision falls from 60% to 24%, so there are more false alarms.
+
+### What did not work
+
+- A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
+- Adaptive alert thresholds raised more alerts without a better trade-off.
+- State-neighbour and calendar features slightly *hurt* LightGBM at 24 h.
+
+## Limits
+
+- This is a replay of historical data, not a live service. Do not use it for health decisions.
+- There are no weather or traffic inputs.
+- The alert target holds over the year, not every month: 24 h detection ranged from 26% to 93%.
+- The gain over persistence at 72 h fell from 15% to 4% after the lockdown began.
+
+## Run it
+
+Needs Python 3.11 or later and [the data file](data/README.md).
+
+```bash
+pip install -e ".[dev]"
+pytest
+python scripts/01_build_features.py --benchmark
+python scripts/02_leakage_audit.py
+for h in 1 6 24 72; do python scripts/03_forecast.py --horizon $h; done
+python scripts/04_ablation.py --part ablation
+python scripts/04_ablation.py --part gru
+for h in 1 6 24 72; do python scripts/05_intervals.py --horizon $h; done
+python scripts/06_report.py
+for h in 1 6 24 72; do python scripts/07_online.py --horizon $h; done
+python scripts/08_alerts.py
+python scripts/09_build_site.py
+python paper/build_paper.py path/to/original_manuscript.docx paper/Leakage_Free_AQI_Forecasting.docx
+```
+
+The last command uses the first manuscript, which is not in this repository, as its page template. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
+
+## Website
+
+View it on your computer:
+
+```bash
+python -m http.server -d docs 8000
+```
+
+Then open <http://localhost:8000>. To put it online, go to the repository's **Settings → Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `aqi/` | Library: features, splits, models, gate, online learning, intervals, metrics |
+| `scripts/` | The numbered experiment steps |
+| `results/` | Every table and figure used in the paper |
+| `docs/` | Website and its data |
+| `paper/` | Revised manuscript and the script that builds it |
+| `original/` | First notebook |
+| `tests/` | Automated tests |
