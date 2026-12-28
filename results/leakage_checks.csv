@@ -1,0 +1,12 @@
+stage,check,result,allowed,passed,planted leak,planted result,caught
+Preprocessing,"Inputs that change when later readings change, cleaning as in the holdout",0.0,0.0,True,Cleaning that blanks a stuck run from its first hour,123.0,True
+Features,Inputs that change when later readings change,0.0,0.0,True,A centred 6 h mean,20.0,True
+Outcomes,"Share of outcomes that are not the AQI 24 h later, 2015-2019",0.0,0.01,True,Outcome shifted by one row,0.9663320181117638,True
+Outcomes,"Share of outcomes that are not the AQI 24 h later, 2025-2026",0.0,0.01,True,Outcome shifted by one row,0.9740235436506856,True
+Outcomes,"Share of outcomes that are not the AQI 24 h later, holdout",0.000519846928708878,0.01,True,Outcome shifted by one row,0.9882227103007275,True
+Splitting,"Rows that cross into the test period or sit in two parts, 2019-2020",0.0,0.0,True,Random split,1615281.0,True
+Splitting,"Rows that cross into the test period or sit in two parts, 2026",0.0,0.0,True,Random split,1548528.0,True
+Splitting,"Rows that cross into the test period or sit in two parts, winter",0.0,0.0,True,Random split,1548221.0,True
+Splitting,Holdout windows with an outcome inside the test quarter (of 72),0.0,0.0,True,Windows cut by issue time only,54.0,True
+Calibration,Forecasts that change when outcomes not yet known change,0.0,0.0,True,Map that ignores the 24 h delay,1295.0,True
+Proxies,ROC area of the best single input (aqi),0.9673,0.99,True,Category of the outcome (future_category),1.0,True
