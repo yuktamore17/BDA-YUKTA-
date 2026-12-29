@@ -1,5 +1,5 @@
 {
- "comparisons": 40,
+ "comparisons": 64,
  "changed": [
   [
    "severe_followup_2026_h24.csv",
@@ -10,6 +10,11 @@
    "severe_followup_2026_h24.csv",
    "Exceedance model",
    "rolling map"
+  ],
+  [
+   "severe_followup_2026_h24.csv",
+   "TCN",
+   "fixed map"
   ],
   [
    "winter_h24.csv",
@@ -33,8 +38,13 @@
    "severe_followup_2026_h72.csv",
    "Exceedance model",
    "rolling map"
+  ],
+  [
+   "severe_followup_2026_h72.csv",
+   "Graph transformer",
+   "own probability"
   ]
  ],
- "scores": 50,
- "scores within 0.002": 41
+ "scores": 74,
+ "scores within 0.002": 65
 }

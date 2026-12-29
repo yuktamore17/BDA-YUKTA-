@@ -69,18 +69,18 @@ Yes. Mean absolute error on July to 24 December 2026; lower is better.
 
 | Model | 1 h | 6 h | 24 h | 72 h |
 |---|---|---|---|---|
-| Persistence (no change) | 1.98 | 9.78 | 25.85 | 39.10 |
-| **LightGBM trained on 2015–2018, never updated** | 1.31 | 7.61 | 23.58 | 35.52 |
-| LightGBM trained on 2025–2026 | 1.29 | 7.47 | 23.34 | 35.66 |
-| + weather | 1.30 | 7.47 | 23.11 | 35.22 |
-| + weather + upwind stations | 1.30 | 7.43 | 23.08 | 35.09 |
-| Hybrid, all inputs | 1.24 | 7.28 | 22.91 | 35.44 |
+| Persistence (no change) | 1.99 | 9.79 | 25.85 | 39.10 |
+| **LightGBM trained on 2015–2018, never updated** | 1.33 | 7.62 | 23.58 | 35.52 |
+| LightGBM trained on 2025–2026 | 1.31 | 7.50 | 23.39 | 35.67 |
+| + weather | 1.32 | 7.49 | 23.13 | 35.20 |
+| + weather + upwind stations | 1.32 | 7.45 | 23.07 | 35.10 |
+| Hybrid, all inputs | 1.26 | 7.33 | 22.96 | 35.37 |
 
 ![Then and now](results/figures/then_and_now.png)
 
 The AQI here is computed from concentrations with the official formula, because the OpenAQ archive does not include it. These errors should not be compared directly with the 2019–2020 table: the stations and the pollution levels differ.
 
-For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 20 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
+For the retrained model at 72 h, adaptive margins cut the worst category coverage gap from 21 to 4 points. For the old model they did not: the gap went from 6 to 9 points, although overall coverage moved closer to 90%.
 
 ## Can the risk of high pollution be trusted?
 
@@ -128,9 +128,9 @@ Brier score 24 hours ahead; lower is better. The last column scores the same for
 
 | Model on the winter test | Brier score | Stated risk (observed: 20%) |
 |---|---|---|
-| Risk classifier trained February to July 2025, own probability (the planned choice) | 0.084 | 12% |
-| Hybrid, probabilities set once in August and September | 0.125 | 8% |
-| Hybrid, probabilities refitted weekly | 0.062 | 21% |
+| Risk classifier trained February to July 2025, own probability (the planned choice) | 0.092 | 11% |
+| Hybrid, probabilities set once in August and September | 0.086 | 13% |
+| Hybrid, probabilities refitted weekly | 0.061 | 21% |
 | **Risk classifier trained on 2015–2018, own probability** | **0.053** | 21% |
 
 ![Stated and observed risk by week](results/figures/winter_weekly.png)
@@ -145,12 +145,12 @@ The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is be
 
 | Model | 2019–20 fixed | 2019–20 weekly | 2019–20 own | 2026 fixed | 2026 weekly | 2026 own |
 |---|---|---|---|---|---|---|
-| Current hybrid | 0.0385 | 0.0367 | – | 0.0320 | 0.0311 | – |
-| Risk classifier | 0.0369 | 0.0360 | 0.0362 | 0.0310 | 0.0304 | 0.0300 |
-| + regional inputs | 0.0366 | 0.0359 | 0.0361 | 0.0330 | 0.0306 | 0.0305 |
-| **+ weather forecasts** | – | – | – | 0.0324 | 0.0299 | 0.0296 |
-| Patch transformer | 0.0370 | 0.0364 | 0.0362 | 0.0332 | 0.0335 | 0.0392 |
-| Graph transformer | 0.0387 | 0.0374 | 0.0383 | 0.0340 | 0.0333 | 0.0427 |
+| Current hybrid | 0.0385 | 0.0367 | – | 0.0321 | 0.0312 | – |
+| Risk classifier | 0.0369 | 0.0360 | 0.0362 | 0.0332 | 0.0304 | 0.0301 |
+| + regional inputs | 0.0366 | 0.0359 | 0.0361 | 0.0329 | 0.0306 | 0.0305 |
+| **+ weather forecasts** | – | – | – | 0.0327 | 0.0300 | 0.0298 |
+| Patch transformer | 0.0370 | 0.0364 | 0.0362 | 0.0335 | 0.0336 | 0.0392 |
+| Graph transformer | 0.0387 | 0.0374 | 0.0383 | 0.0342 | 0.0349 | 0.0426 |
 
 - **The planned test was passed in 2019–2020 but not in 2026.**
 - Weather forecasts helped in 2026 once probabilities were refitted weekly or taken straight from the model. The second option is the one that failed in winter.
@@ -161,8 +161,8 @@ The table shows the Brier score for "AQI above 300, 24 hours ahead"; lower is be
 
 ### What did not work
 
-- **High pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 53.9, against 53.4 for assuming no change.
-- **Changing the loss function only moves the error.** Weighting high hours cuts the low bias from 40 to 27 points in 2026, but the model does not rank hours clearly better.
+- **High pollution is forecast too low.** When the AQI went above 300, 24 h forecasts were 32 points too low on average in 2019–2020. In 2026 the hybrid's error on those hours was 54.1, against 53.4 for assuming no change.
+- **Changing the loss function only moves the error.** Weighting high hours cuts the low bias from 40 to 28 points in 2026, but the model does not rank hours clearly better.
 - **Late readings hurt.** With readings 6 hours late, the 2026 Brier score rises from 0.031 to 0.036. A failed PM2.5 sensor lowers detection from 70% to 58%.
 - A neural gate, a tuned global weight and online re-weighting gave no consistent gain over the equal average.
 - Adaptive alert thresholds raised more alerts without a better trade-off.

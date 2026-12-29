@@ -175,5 +175,12 @@
  },
  "scripts/43_reproducibility.py": {
   "DATA": "[\"station_hour.csv\", \"recent_hourly.parquet\", \"gfs.parquet\", \"cpcb/hourly.parquet\", \"cpcb/aqi_wide.parquet\", \"era_old.parquet\", \"era_recent.parquet\", \"holdout.parquet\", \"published_dev.parquet\", \"published_final.parquet\"]"
+ },
+ "scripts/44_article_figures.py": {
+  "S": "importlib.import_module(\"40_published_score\")"
+ },
+ "scripts/45_cleaning_effect.py": {
+  "K": "[\"StationId\", \"Datetime\"]",
+  "R": "pd.DataFrame(rows, columns=[\"quantity\", \"kind\", \"before\", \"after\"])"
  }
 }

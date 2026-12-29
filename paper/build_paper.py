@@ -1,11 +1,9 @@
-"""Build the manuscript in IEEE journal format. Every result is read from results/, never typed in.
-
-    python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
-    python paper/build_paper.py paper/IEEE_Access_submission.docx Access-Template-2024.docx
+"""Build the supplement or the long manuscript. Every result is read from results/, never typed in.
 
     python paper/build_paper.py paper/Supplement.docx supplement
+    python paper/build_paper.py paper/IEEE_Access_submission.docx Access-Template-2024.docx
 
-The last form writes the data, method and result sections as the supplement of the shorter article made by build_article.py.
+The first form writes the data, method and result sections as the supplement of the shorter article made by build_article.py.
 The second form fills the official IEEE Access Word template, which is linked in the journal's submission checklist.
 """
 import json
@@ -837,8 +835,8 @@ def planned(p, m):
 table("Table 0: Planned test: Brier score for AQI above 300 at 24 h with the fixed map. Differences are against the current hybrid, with 95% intervals; negative values are better. The hybrid has one seed in 2019–2020; trained models otherwise have three.",
       ["Model", "2019–20", "Difference", "2026", "Difference"], [[n, *planned(2019, m), *planned(2026, m)] for m, n in NM.items()], [1.55, .7, 1.5, .7, 1.5])
 x19, x26 = fu[2019, 24], fu[2026, 24]
-para(f"@T<Planned test> gives the planned test. In 2019–2020 the risk classifier with regional inputs lowers the Brier score by {pc(-x19.loc[(REG, FIX), 'diff'] / x19.loc[(CUR, FIX), 'brier'])}, and its interval excludes zero. In 2026 the best version, without extra inputs, is {pc(-x26.loc[(SEV, FIX), 'diff'] / x26.loc[(CUR, FIX), 'brier'])} better, "
-     f"but its interval reaches zero. The criterion was therefore not met. Weighting high-pollution hours in the point forecast did not help in either period. At 72 h no risk classifier beat the hybrid with the fixed map.")
+para(f"@T<Planned test> gives the planned test. In 2019–2020 the risk classifier with regional inputs lowers the Brier score by {pc(-x19.loc[(REG, FIX), 'diff'] / x19.loc[(CUR, FIX), 'brier'])}, and its interval excludes zero. In 2026 none of the three classifier versions beats the hybrid under this map: their scores are {pc(min(x26.loc[(m, FIX), 'diff'] for m in (SEV, REG, GFS)) / x26.loc[(CUR, FIX), 'brier'])} to {pc(max(x26.loc[(m, FIX), 'diff'] for m in (SEV, REG, GFS)) / x26.loc[(CUR, FIX), 'brier'])} higher, with intervals that include zero. "
+     f"The criterion was therefore not met. Weighting high-pollution hours in the point forecast did not help in either period. At 72 h no risk classifier beat the hybrid with the fixed map.")
 para(f"The ranking of hours tells a different story. With the same number of alerts as the calibrated rule of Section 4.5, the version with weather forecasts detects {pc(x26.loc[(GFS, FIX), 'detected_at_budget'])} of events in 2026, against {pc(x26.loc[(CUR, FIX), 'detected_at_budget'])} for the hybrid. "
      "The weakness lay in turning a good ranking into probabilities: the calibration blocks of 2026 fall in April to June, when 4.1% of hours are above 300, against 7.8% in the test period, and in a different season.")
 h2("5.A Where the probabilities come from")
@@ -878,11 +876,11 @@ table("Table 0: Winter test, October 2025 to March 2026, 24 h, AQI above 300. Th
       [wr(24, 300, CUR, RO, "Hybrid, weekly map", True), wr(24, 300, GFS, WO, "Classifier 2025 + weather, own"), wr(24, 300, CUR, WF, "Hybrid, fixed map"), wr(24, 300, GFS, WF, "Classifier 2025 + weather, fixed map"), wr(24, 300, GFS, RO, "Classifier 2025 + weather, weekly map"),
        wr(24, 300, GFS, WR, "Classifier 2025 + weather, base rate corrected"), wr(24, 300, OLDP, RO, "LightGBM forecast 2015–18, weekly map"), wr(24, 300, OLDC, WO, "Classifier 2015–18, own"), wr(24, 300, OLDC, RO, "Classifier 2015–18, weekly map")], [1.75, .6, 1.5, .6, .6])
 wfix, wrol, wcor = (W24.loc[(300, GFS, k)] for k in (WF, RO, WR))
-para(f"The planned hypothesis is rejected (@T<Winter test>, @F<winter_weekly.png>): the selected procedure is clearly worse than the hybrid ({ivt(wo['diff'], wo.low95, wo.high95)}). The decomposition shows why. Its resolution, {b4(wo.resolution)}, equals the hybrid's, {b4(wh.resolution)}, so it separates risky from safe hours as well. Its reliability term is {b4(wo.reliability)} against {b4(wh.reliability)}. "
+para(f"The planned hypothesis is rejected (@T<Winter test>, @F<winter_weekly.png>): the selected procedure is clearly worse than the hybrid ({ivt(wo['diff'], wo.low95, wo.high95)}). The decomposition shows why. Its resolution, {b4(wo.resolution)}, is close to the hybrid's, {b4(wh.resolution)}, so it separates risky from safe hours nearly as well. Its reliability term is {b4(wo.reliability)} against {b4(wh.reliability)}. "
      f"It stated a mean risk of {pc(wo.mean_prob)} when {pc(wo.event_rate)} of hours were above 300. In its training months only 2.7% were.")
 figure("winter_weekly.png", "Figure 0: Weekly mean of the stated risk and the observed share of hours above 300 in the winter test (first seed).")
-para(f"The base-rate condition of Section 4.9 explains most of this. Correcting for the true winter rate lowers the Brier score from {b4(wo.brier)} to {b4(wcor.brier)}. The rest, compared with {b4(wrol.brier)} under the weekly map, may come from inputs whose relation to the outcome also changed. The weekly map needs no knowledge of the coming season and brings the classifier level with the hybrid "
-     f"({ivt(wrol['diff'], wrol.low95, wrol.high95)}). The fixed map from August and September harms the hybrid most: {b4(W24.loc[(300, CUR, WF), 'brier'])}.")
+para(f"The base-rate condition of Section 4.9 explains most of this. Correcting for the true winter rate lowers the Brier score from {b4(wo.brier)} to {b4(wcor.brier)}. The rest, compared with {b4(wrol.brier)} under the weekly map, may come from inputs whose relation to the outcome also changed. The weekly map needs no knowledge of the coming season and brings the classifier close to the hybrid, though still slightly worse "
+     f"({ivt(wrol['diff'], wrol.low95, wrol.high95)}). The fixed map from August and September harms the hybrid too: its Brier score rises to {b4(W24.loc[(300, CUR, WF), 'brier'])}.")
 osec, o26 = W24.loc[(300, OLDC, WO)], unc["2026"].loc[(OLDC, OWN)]
 para(f"The classifier trained on 2015–2018 behaves differently. Seven years old, on partly different stations, it needs no recalibration for this outcome: its reliability term is {b4(wold.reliability)}. The planned secondary comparison, with the point forecast trained on the same years, favours it narrowly ({ivt(osec['diff'], osec.low95, osec.high95)}). Two comparisons that were not planned point the same way: "
      f"it beats the hybrid trained on recent data in this winter ({ivt(osec.vs_hybrid, osec.vs_hybrid_low, osec.vs_hybrid_high)}) and in July to December 2026 ({ivt(o26['diff'], o26['1 week low'], o26['1 week high'])}). Its training data contain four full annual cycles; the winter model's contain none. "
