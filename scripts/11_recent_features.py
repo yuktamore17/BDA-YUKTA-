@@ -31,13 +31,15 @@ def recent_table():
     meta = json.loads(Path("data/recent_stations.json").read_text())
     w = load_clean("data/recent_hourly.parquet", [int(i) for i in meta])
     hours = pd.date_range(w.index.levels[1].min(), w.index.levels[1].max(), freq="h")
-    base, T = {}, {v: {} for v in [*NAMES.values(), "aqi"]}
+    base, true, T = {}, {}, {v: {} for v in [*NAMES.values(), "aqi"]}
     for s, g in w.groupby(level=0):
         g = g.droplevel(0).reindex(hours)
-        for v in GASES:
-            g[v] = drop_stuck(g[v])
-        if cpcb_aqi(g).notna().sum() < 24 * 180:              # need half a year of valid AQI
+        # outcomes use the full cleaning; inputs blank a stuck sensor only once it could be known to be stuck
+        true[s] = cpcb_aqi(pd.DataFrame({v: drop_stuck(g[v]) for v in GASES}))
+        if true[s].notna().sum() < 24 * 180:              # need half a year of valid AQI
             continue
+        for v in GASES:
+            g[v] = drop_stuck(g[v], live=True)
         base[s] = base_features(g)
         for v in NAMES.values():
             T[v][s] = g[v]
@@ -47,10 +49,10 @@ def recent_table():
     F = spatial_features(T, [meta[str(s)]["lat"] for s in ids], [meta[str(s)]["lon"] for s in ids])
     parts = []
     for s in ids:
-        x = pd.concat([base[s], pd.DataFrame({k: v[s] for k, v in F.items()}), targets(base[s]["aqi"])], axis=1)
+        x = pd.concat([base[s], pd.DataFrame({k: v[s] for k, v in F.items()}), targets(true[s]), true[s].rename("aqi_full")], axis=1)
         parts.append(x.assign(StationId=str(s), Agency=meta[str(s)]["name"].rsplit(" - ", 1)[-1]))
     t = pd.concat(parts).rename_axis("Datetime").reset_index()
-    return t[t["aqi"].notna()]
+    return t[t["aqi"].notna() | t["aqi_full"].notna()].reset_index(drop=True)
 
 
 def save(t, path):
@@ -64,7 +66,12 @@ if __name__ == "__main__":
     save(old_table(), "data/era_old.parquet")
     r = recent_table()
     # half of the training hours, chosen at random, matches the size of the old training set
-    keep = (r["Datetime"] >= TRAIN_END) | (np.random.default_rng(SEED).random(len(r)) < 0.5)
+    # (drawn first for hours with a fully cleaned AQI, so that the sample is the one used before inputs were cleaned causally)
+    known, rng = r["aqi_full"].notna().to_numpy(), np.random.default_rng(SEED)
+    draw = np.empty(len(r))
+    draw[known], draw[~known] = rng.random(known.sum()), rng.random((~known).sum())
+    r = r[r["aqi"].notna()]
+    keep = (r["Datetime"] >= TRAIN_END) | (draw[r.index] < 0.5)
     save(r[keep], "data/era_recent.parquet")
     r[["StationId", "Datetime", "aqi"]].to_parquet("data/era_recent_all.parquet")      # every hour, for the website
     q = r.groupby(["StationId"])["aqi"].count()

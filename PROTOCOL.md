@@ -88,3 +88,33 @@ Each is confirmed only if the difference is negative and its 95% interval exclud
 ## Checks added after the second review
 
 These use periods already seen and are descriptive: tail-sensitive losses for the point forecast, a replay with late and missing readings, calibration error, computing cost, explanations by season and region, and two more seeds for the frozen models.
+
+## Checks added after the third review
+
+Written on 29 December 2026 and pushed before any model below was trained.
+
+**Corrections.** The 2025–2026 tables are rebuilt so that inputs drop a stuck sensor only from the 24th repeat on, as in the holdout, and every model that uses them is trained again with unchanged settings. The rows are the same ones as before plus the hours that the earlier cleaning had hidden. Results before and after are both reported.
+
+**Outcome.** From here on the main outcome is the AQI that CPCB publishes, at limit 300. The AQI computed by the written rule is secondary. Inputs are those of the holdout plus the published AQI and its own history up to the forecast time (`scripts/38_published_table.py`).
+
+**Development period, July 2020 to December 2024.** These quarters have been scored before, so everything here is exploratory:
+
+- *Outcome used in training*: the same classifier trained on published or on computed values, everything since 2018.
+- *Length of the training window*: the latest 3, 6, 9, 12 and 24 months, and twelve months that end a year earlier. All six get the same number of rows and the same stations (those with data in every window), inputs and settings. A second version also gives them the same share of high hours.
+- *Simple methods*: station and season frequency, the current published AQI turned into a probability, logistic regression on the AQI history, and an additive spline model. All get the same weekly map as the main model.
+- *Weekly map*: windows of 2, 4, 8 and 12 weeks, refitted every day, week or four weeks. Whatever wins here, the final test below keeps eight weeks and weekly.
+- *Horizons* 6 h and 72 h, three seeds for the main comparisons, published inputs capped at 500, whole regions left out of training, scores by year and season and with each year left out.
+
+**Final test.** The framework recommended by the paper is fixed as follows: LightGBM classifier for a published AQI above 300 in 24 h; trained at the start of each quarter on up to 500,000 rows from everything since January 2018; every fifth week held out for early stopping; then an isotonic map refitted weekly on the last eight weeks of published values that have arrived. Settings as in `scripts/19_severe.py`, seeds 42 to 44, scores averaged.
+
+*Period and stations.* January 2025 to November 2026, eight quarters, only at station-hours that no model of this project has been trained or scored on: all stations until 18 February 2025, and afterwards only stations outside the 215 of the 2025–2026 data. Stations were matched by name and by their readings, because 23 names differ between the two sources. This is not a fully independent sample: the months are the same ones that other stations supplied for earlier tests, and neighbouring stations are correlated. Only the number of rows and stations has been looked at.
+
+*Hypotheses*, all on the Brier score over all sealed station-hours:
+
+1. The framework has a lower score than the same classifier trained on the latest six months (same size limit of 250,000 rows as in the holdout), both under the weekly map.
+2. The framework has a lower score than logistic regression on the AQI history trained on the same rows, both under the weekly map.
+3. The weekly map lowers the framework's score compared with its own probability.
+
+Each is confirmed only if the difference is negative and its 95% interval excludes zero after Holm's correction over the three. The interval comes from 1,000 resamples of weeks and cities together, so that neighbouring stations are not counted as independent. The results are reported whatever they are.
+
+**Warnings.** Thresholds are chosen on the previous four quarters of the development period only. Reported: detected hours and episodes, precision, false alarms per station and week, and the effect of asking for two forecasts in a row.

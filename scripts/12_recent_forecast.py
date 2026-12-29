@@ -14,7 +14,7 @@ from aqi.metrics import block_bootstrap_diff, interval_scores, scores
 from aqi.recent import UPWIND, WEATHER, recent_masks
 from aqi.splits import split_masks
 
-INFO = {"StationId", "Agency", "Datetime", "y1", "y6", "y24", "y72"}
+INFO = {"StationId", "Agency", "Datetime", "y1", "y6", "y24", "y72", "aqi_full"}
 
 
 def load(path, h):
