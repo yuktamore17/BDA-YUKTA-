@@ -2,7 +2,7 @@
 
 Forecasts the Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead at 109 Indian monitoring stations, using 2.59 million hourly records from 2015 to 2020, then checks the models on data up to 24 December 2026 and on an independent holdout of 4.25 million forecasts from July 2020 to December 2024. It combines a Wide & Deep neural network with LightGBM and gives each forecast a 90% range.
 
-- **Paper (IEEE format):** [PDF](paper/Leakage_Free_AQI_Forecasting.pdf) · [Word](paper/Leakage_Free_AQI_Forecasting.docx)
+- **Paper (simple one-column format):** [PDF](paper/Leakage_Free_AQI_Forecasting.pdf) · [Word](paper/Leakage_Free_AQI_Forecasting.docx)
 - **Interactive website:** [`docs/`](docs/) (see [Website](#website))
 
 ![24-hour forecasts during a Delhi pollution episode](results/figures/episode_example.png)
@@ -225,10 +225,10 @@ python scripts/35_leakage_checks.py
 python scripts/36_holdout_figures.py
 python scripts/22_severe_figures.py
 python scripts/13_build_live_site.py
-python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
+python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx simple
 ```
 
-The last command builds the paper in IEEE journal style. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
+The last command builds the paper as a plain one-column article. The full run was done on a 4-core CPU with 15 GB of memory; no GPU is needed. Neural network results can differ slightly between machines.
 
 ## Website
 
@@ -250,6 +250,6 @@ Then open <http://localhost:8000>. To put it online, go to the repository's **Se
 | `scripts/` | The numbered experiment steps |
 | `results/` | Every table and figure used in the paper |
 | `docs/` | Website and its data |
-| `paper/` | Paper in IEEE format and the script that builds it |
+| `paper/` | Paper as a plain one-column article and the script that builds it |
 | `original/` | First notebook |
 | `tests/` | Automated tests |
