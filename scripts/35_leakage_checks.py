@@ -56,6 +56,27 @@ def outcome_shift(t, x="aqi", y="y24"):
     return float((np.abs(later[ok] - t[y].to_numpy()[ok]) < .01).mean())
 
 
+def outcome_exact(t, stations=40):
+    """The same share for the holdout, against the outcome rebuilt from the archive with the full cleaning that outcomes use.
+
+    Inputs drop a stuck sensor later than outcomes do, so comparing with the input AQI would show 1 difference in 2,000 (42_data_checks.py).
+    """
+    F, ids, same, n = importlib.import_module("30_fetch_cpcb"), sorted(t["StationId"].unique()), {"y": 0, "z": 0}, 0
+    ids = [str(i) for i in rng.choice(ids, stations, replace=False)]
+    d = pd.read_parquet(F.OUT / "hourly.parquet", columns=["Station ID", "Timestamp", *F.COLS], filters=[("Station ID", "in", ids)]).rename(columns=F.COLS)
+    d["Datetime"] = pd.DatetimeIndex(d["Timestamp"]).tz_localize(None) + pd.Timedelta(hours=1)
+    for s, g in d.groupby("Station ID"):
+        g = g.drop_duplicates("Datetime").set_index("Datetime").sort_index()[GASES].astype("float64")
+        g = g[(g.index >= F.FROM) & (g.index < F.TO)].asfreq("h")
+        full = cpcb_aqi(pd.DataFrame({v: drop_stuck(g[v].where(g[v].between(*LIMITS[v]))) for v in GASES}))
+        k = t[t["StationId"] == s]
+        later = full.reindex(k["Datetime"] + pd.Timedelta(hours=H)).to_numpy()
+        n += len(k)
+        same["y"] += int((np.abs(later - k["y"].to_numpy()) < .01).sum())
+        same["z"] += int((np.abs(later - k["y"].shift(-1).to_numpy()) < .01).sum())
+    return 1 - same["y"] / n, 1 - same["z"] / n
+
+
 def crossings(t, masks, order=("train", "calib", "test")):
     """Rows of an earlier part whose outcome comes after the first origin of the test part, plus rows in two parts."""
     M = {k: np.asarray(v) for k, v in masks.items()}
@@ -97,13 +118,14 @@ def main():
         print(rows[-1], flush=True)
 
     g = stuck(raw_station())
-    check("Preprocessing", "Inputs that change when later readings change, cleaning as in the holdout", looks_ahead(cleaned(True), g), 0, "Cleaning that blanks a stuck run from its first hour", looks_ahead(cleaned(False), g))
+    check("Preprocessing", "Inputs that change when later readings change, cleaning as in both newer data sets", looks_ahead(cleaned(True), g), 0, "Cleaning that blanks a stuck run from its first hour", looks_ahead(cleaned(False), g))
     check("Features", "Inputs that change when later readings change", looks_ahead(base_features, raw_station()), 0, "A centred 6 h mean", looks_ahead(lambda x: base_features(x).assign(leak=cpcb_aqi(x).rolling(6, center=True, min_periods=1).mean()), raw_station()))
     old = pd.read_parquet("data/era_old.parquet", columns=["StationId", "Datetime", "aqi", "y24"])
-    new = pd.read_parquet("data/era_recent.parquet", columns=["StationId", "Datetime", "aqi", "y24", "y72"])
+    new = pd.read_parquet("data/era_recent.parquet", columns=["StationId", "Datetime", "aqi", "aqi_full", "y24", "y72"])
     hold = pd.read_parquet("data/holdout.parquet")
-    for name, t, y in (("2015-2019", old, "y24"), ("2025-2026", new, "y24"), ("holdout", hold, "y")):
+    for name, t, y in (("2015-2019", old, "y24"), ("2025-2026", new.assign(aqi=new["aqi_full"]), "y24")):
         check("Outcomes", f"Share of outcomes that are not the AQI 24 h later, {name}", 1 - outcome_shift(t, y=y), .01, "Outcome shifted by one row", 1 - outcome_shift(t.assign(z=t.groupby("StationId")[y].shift(-1).fillna(0)), y="z"))
+    check("Outcomes", "Share of outcomes that are not the AQI 24 h later, holdout (40 stations)", *(lambda v: (v[0], 0, "Outcome shifted by one row", v[1]))(outcome_exact(hold)))
     f = pd.read_parquet("data/features.parquet", columns=["Datetime"])["Datetime"]
     shuffled = lambda t: {"train": (r := rng.random(len(t))) < .8, "test": r >= .8}
     for name, t, m in (("2019-2020", f, split_masks(f, H)), ("2026", new["Datetime"], recent_masks(new["Datetime"], H)), ("winter", new["Datetime"], recent_masks(new["Datetime"], H, train_end=pd.Timestamp("2025-08-01"), test_start=pd.Timestamp("2025-10-01"), test_end=pd.Timestamp("2026-04-01")))):

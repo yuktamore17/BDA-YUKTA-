@@ -3,6 +3,9 @@
     python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
     python paper/build_paper.py paper/IEEE_Access_submission.docx Access-Template-2024.docx
 
+    python paper/build_paper.py paper/Supplement.docx supplement
+
+The last form writes the data, method and result sections as the supplement of the shorter article made by build_article.py.
 The second form fills the official IEEE Access Word template, which is linked in the journal's submission checklist.
 """
 import json
@@ -20,6 +23,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
+from references import REFS
 from references_harvard import HARVARD
 
 R = Path("results")
@@ -96,7 +100,8 @@ chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV"]
-SIMPLE = sys.argv[2:] == ["simple"]                        # plain single-column article, numbered citations, nothing moved to a supplement
+SUPP = sys.argv[2:] == ["supplement"]
+SIMPLE = SUPP or sys.argv[2:] == ["simple"]                        # plain single-column article, numbered citations, nothing moved to a supplement
 APR = SIMPLE or sys.argv[2:] == ["elsevier"]               # single column; "elsevier" adds line numbers and author-year citations
 TEMPLATE = sys.argv[2] if len(sys.argv) > 2 and not APR else None      # official IEEE Access Word template
 COL = 6.5 if APR else 3.34 if TEMPLATE else 3.5            # column width in inches
@@ -167,7 +172,7 @@ if TEMPLATE:
                     copy.append(deepcopy(run.find(qn("w:rPr"))))
                 copy.append(t)
                 n.append(copy)
-after_heading = [True]
+after_heading, paper = [True], d
 
 
 def page(section, columns):
@@ -197,6 +202,8 @@ def number(kind, key):
     name = names[hits[0] - 1]
     n = 1 + sum(is_extra(x) == is_extra(name) for x in names[:hits[0] - 1])
     word = "Table" if kind == "T" else "Fig."
+    if SUPP:
+        return f"{word} S{n - (kind == 'T')}"                # the table of research questions stays in the article
     return f"{word} S{n}" if is_extra(name) else f"{word} {ROMAN[n] if kind == 'T' and not APR else n}"
 
 
@@ -206,6 +213,8 @@ def ieee(text):
     if APR:
         text = re.sub(r"\b(I|II|III|IV|V)-([A-R])\b", lambda m: f"{ROMAN.index(m[1])}.{ord(m[2]) - 64}", text)
         text = re.sub(r"\bV-\s*([A-R])\b", lambda m: f"5.{ord(m[1]) - 64}", text)
+        if SUPP:
+            text = re.sub(r"Sections? \d\.\d+( and \d\.\d+)?", lambda m: re.sub(r"(\d)\.(\d+)", lambda k: f"S{int(k[1]) - 2}.{k[2]}", m[0]), text)
         return text.replace("Table I lists", "Table 1 lists").replace("Section III", "Section 3")
     roman = lambda m: f"{ROMAN[int(m[1])]}-{chr(64 + int(m[2]))}"
     return re.sub(r"Sections? \d\.\d( and \d\.\d)?", lambda m: re.sub(r"(\d)\.(\d)", roman, m[0]), text)
@@ -230,14 +239,15 @@ def para(text, align=AL.JUSTIFY, size=10, bold=False, after=4, keep=False, inden
             t = p.add_run(part)
             t.font.size, t.bold = pts(size), bold
             if re.fullmatch(r"\[[\d,]+\]", part):
-                cites.append(t)
+                if d is not trash:
+                    cites.append(t)
                 before = p.runs[-2] if len(p.runs) > 1 else None
                 if before and not before.text.endswith(" "):
                     before.text += " "
     return p
 
 
-cites = []
+cites, trash = [], docx.Document()                     # sections left out of the supplement are written to `trash`
 _eq = iter(range(1, 99))
 
 
@@ -253,6 +263,10 @@ def eq(text):
 
 
 _tables, _figures, _extra_tables, _extra_figures = (iter(range(1, 99)) for _ in range(4))
+
+
+def tag(counter):
+    return ("S" if SUPP else "") + str(0 if d is trash else next(counter))
 
 
 def in_extra(draw):
@@ -274,7 +288,7 @@ def table(caption, head, rows, widths):
     """Caption above in small capitals; anything after its first sentence becomes a note below."""
     title, _, note = re.sub(r"^Table \d+: ", "", caption).partition(". ")
     if SIMPLE:
-        p = para(f"Table {next(_tables)}: {title.rstrip('.')}.", AL.CENTER, 8, after=4, keep=True)
+        p = para(f"Table {tag(_tables)}: {title.rstrip('.')}.", AL.CENTER, 8, after=4, keep=True)
         p.paragraph_format.space_before = Pt(10)
     elif APR:
         p = para("Table " + (f"S{next(_extra_tables)}" if d is extra else str(next(_tables))), AL.LEFT, 8, bold=True, after=0, keep=True)
@@ -342,14 +356,21 @@ def figure(name, caption, width=COL):
         c.add_run(f"FIGURE {next(_figures)}.  {text}")
         c.paragraph_format.space_after = Pt(8)
     else:
-        para(f"Figure {next(_figures)}: {text}" if SIMPLE else f"Fig. {next(_figures)}.  {text}", AL.CENTER if SIMPLE and len(text) < 110 else AL.JUSTIFY, 8, after=8, indent=False)
+        para(f"Figure {tag(_figures)}: {text}" if SIMPLE else f"Fig. {next(_figures)}.  {text}", AL.CENTER if SIMPLE and len(text) < 110 else AL.JUSTIFY, 8, after=8, indent=False)
 
 
 _sub = {"n": 0}
 
 
 def h1(t):
+    global d
     m = re.match(r"(\d)\. (.*)", t)
+    if SUPP:
+        d = paper if t[:2] in ("3.", "4.", "5.") or t == "References" else trash
+        if m and d is paper:
+            _sub.update(n=0, chapter=f"S{int(m[1]) - 2}")
+            d.add_heading(f"S{int(m[1]) - 2}. {m[2]}", 1)
+            return
     _sub["n"] = 0
     after_heading[0] = True
     if TEMPLATE:
@@ -391,7 +412,10 @@ elif APR:
     page(d.sections[0], 1)
     d.sections[0].left_margin = d.sections[0].right_margin = d.sections[0].top_margin = Inches(1)
     side = AL.CENTER if SIMPLE else AL.LEFT
-    para(TITLE, side, 24, bold=not SIMPLE, after=12)
+    if SUPP:
+        para("Supplementary Material", side, 24, after=8)
+        TITLE = "Leakage-Aware Probabilistic Air Quality Forecasting under Seasonal and Target-Definition Shifts: A Multi-Year Study of Indian Monitoring Stations"
+    para(TITLE, side, 11 if SUPP else 24, bold=not SIMPLE, after=12)
     para(NAMES.replace("¹", "ᵃ").replace("²", "ᵇ"), side, 11, after=6)
     for t in PLACES:
         para(t.replace("¹", "ᵃ ").replace("²", "ᵇ "), side, 8, after=0)
@@ -413,6 +437,9 @@ else:
         para(t, AL.CENTER, 8, after=0)
     para(CONTACT, AL.CENTER, 8, after=12)
     page(d.add_section(WD_SECTION.CONTINUOUS), 2)
+if SUPP:
+    para("This file holds the full data description, methods, planned tests, ablations and secondary analyses behind the article. Here the outcome is the AQI computed by the written rule unless stated; the article uses the published AQI. “Hybrid” is the average of the two point models.", after=8)
+    d = trash
 worst_a, worst_s = gap.loc[(24, "category", "Adaptive, regime"), "max"], gap.loc[(24, "category", "Static, pooled"), "max"]
 e24 = ec.loc[(24, "2019-20", "Hybrid", "Above 300")]
 own, best = fu[2026, 24].loc[(GFS, OWN)], fu[2026, 24].loc[(CUR, ROL)]
@@ -975,52 +1002,6 @@ else:
     h1("Acknowledgment")
     para("[Authors to complete: funding, and any use of AI tools in the analysis, code and text, naming the tool and the sections, as IEEE requires.]")
 h1("References")
-REFS = {
-    1: "N. Sarkar, R. Gupta, P. K. Keserwani, and M. C. Govil, “Air quality index prediction using an effective hybrid deep learning model,” *Environ. Pollut.*, vol. 315, 2022, Art. no. 120404.",
-    2: "G. Chen, S. Chen, D. Li, and C. Chen, “A hybrid deep learning air pollution prediction approach based on neighborhood selection and spatio-temporal attention,” *Sci. Rep.*, vol. 15, 2025, Art. no. 3685.",
-    3: "Y. Wang *et al.*, “Enhancing air quality forecasting: A novel spatio-temporal model integrating graph convolution and multi-head attention mechanism,” *Atmosphere*, vol. 15, no. 4, 2024, Art. no. 418.",
-    4: "A. T. Nguyen, D. H. Pham, B. L. Oo, Y. Ahn, and B. T. H. Lim, “Predicting air quality index using attention hybrid deep learning and quantum-inspired particle swarm optimization,” *J. Big Data*, vol. 11, 2024, Art. no. 71.",
-    6: "A. Ansari and A. R. Quaff, “Data-driven analysis and predictive modelling of hourly Air Quality Index (AQI) using deep learning techniques: A case study of Azamgarh, India,” *Theor. Appl. Climatol.*, vol. 156, 2025, Art. no. 74.",
-    7: "I. E. Agbehadji and I. C. Obagbuwa, “Systematic review of machine learning and deep learning techniques for spatiotemporal air quality prediction,” *Atmosphere*, vol. 15, no. 11, 2024, Art. no. 1352.",
-    9: "X. Wu, X. Gu, and K. W. See, “ADNNet: Attention-based deep neural network for air quality index prediction,” *Expert Syst. Appl.*, 2024, doi: 10.1016/j.eswa.2024.125128.",
-    10: "Z. Zhang, S. Zhang, C. Chen, and J. Yuan, “A systematic survey of air quality prediction based on deep learning,” *Alexandria Eng. J.*, vol. 93, pp. 128–141, 2024.",
-    12: "A. A. M. Ahmed *et al.*, “An advanced deep learning predictive model for air quality index forecasting with remote satellite-derived hydro-climatological variables,” *Sci. Total Environ.*, vol. 906, 2024, Art. no. 167234.",
-    13: "A. Barthwal and A. K. Goel, “Advancing air quality prediction models in urban India: A deep learning approach integrating DCNN and LSTM architectures for AQI time-series classification,” *Model. Earth Syst. Environ.*, vol. 10, pp. 2935–2955, 2024.",
-    14: "A. M. Soe, S. S. M. Than, and A. H. Maw, “Analysis of air quality index using Apache Spark framework,” in *Proc. 5th Int. Conf. Adv. Inf. Technol. (ICAIT)*, 2024, doi: 10.1109/ICAIT65209.2024.10754911.",
-    20: "A. Kaginalkar, S. Kumar, P. Gargava, N. Kharkar, and D. Niyogi, “SmartAirQ: A big data governance framework for urban air quality management in smart cities,” *Front. Environ. Sci.*, vol. 10, 2022, Art. no. 785129.",
-    22: "E. Hossain, M. A. U. Shariff, M. S. Hossain, and K. Andersson, “A novel deep learning approach to predict air quality index,” in *Proc. Int. Conf. Trends Comput. Cogn. Eng.*, 2021, pp. 367–381.",
-    23: "Y. Xu, H. Liu, and Z. Duan, “A novel hybrid model for multi-step daily AQI forecasting driven by air pollution big data,” *Air Qual. Atmos. Health*, vol. 13, pp. 197–207, 2020.",
-    26: "“Air quality data in India (2015–2020),” Kaggle. [Online]. Available: https://www.kaggle.com/datasets/rohanrao/air-quality-data-in-india",
-    27: "Central Pollution Control Board, India. [Online]. Available: https://cpcb.nic.in/",
-    29: "S. Kapoor and A. Narayanan, “Leakage and the reproducibility crisis in machine-learning-based science,” *Patterns*, vol. 4, 2023, Art. no. 100804.",
-    30: "H.-T. Cheng *et al.*, “Wide & deep learning for recommender systems,” in *Proc. 1st Workshop Deep Learn. Recommender Syst.*, 2016, pp. 7–10.",
-    31: "G. Ke *et al.*, “LightGBM: A highly efficient gradient boosting decision tree,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 30, 2017.",
-    32: "Y. Romano, E. Patterson, and E. Candès, “Conformalized quantile regression,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 32, 2019.",
-    33: "I. Gibbs and E. Candès, “Adaptive conformal inference under distribution shift,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 34, 2021.",
-    34: "A. N. Angelopoulos, E. Candès, and R. J. Tibshirani, “Conformal PID control for time series prediction,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 36, 2023.",
-    35: "X. Wang and R. J. Hyndman, “Online conformal inference for multi-step time series forecasting,” 2024, *arXiv:2410.13115*.",
-    36: "A. N. Angelopoulos, S. Bates, A. Fisch, L. Lei, and T. Schuster, “Conformal risk control,” in *Proc. Int. Conf. Learn. Represent.*, 2024.",
-    37: "M. Panja, T. Chakraborty, A. Biswas, and S. Deb, “E-STGCN: Extreme spatiotemporal graph convolutional networks for air quality forecasting,” 2024, *arXiv:2411.12258*.",
-    38: "N. Jahan, M. Navas T, T. Chakraborty, and M. Panja, “GraphSVR: A graph convolutional support vector regression framework for robust spatiotemporal air pollution forecasting,” 2026, *arXiv:2605.03795*.",
-    39: "OpenAQ, “OpenAQ data archive.” [Online]. Available: https://registry.opendata.aws/openaq/. Accessed: Dec. 28, 2026.",
-    40: "Central Pollution Control Board, “National air quality index,” New Delhi, India, Control Urban Pollut. Ser. CUPS/82/2014-15, 2014.",
-    41: "S. Lerch, T. L. Thorarinsdottir, F. Ravazzolo, and T. Gneiting, “Forecaster's dilemma: Extreme events and forecast evaluation,” *Statist. Sci.*, vol. 32, no. 1, pp. 106–127, 2017, doi: 10.1214/16-STS588.",
-    42: "G. W. Brier, “Verification of forecasts expressed in terms of probability,” *Mon. Weather Rev.*, vol. 78, no. 1, pp. 1–3, 1950.",
-    43: "A. Niculescu-Mizil and R. Caruana, “Predicting good probabilities with supervised learning,” in *Proc. 22nd Int. Conf. Mach. Learn.*, 2005, pp. 625–632, doi: 10.1145/1102351.1102430.",
-    44: "A. Vaswani *et al.*, “Attention is all you need,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 30, 2017.",
-    45: "Y. Nie, N. H. Nguyen, P. Sinthong, and J. Kalagnanam, “A time series is worth 64 words: Long-term forecasting with transformers,” in *Proc. Int. Conf. Learn. Represent.*, 2023.",
-    47: "A. Zeng, M. Chen, L. Zhang, and Q. Xu, “Are transformers effective for time series forecasting?” in *Proc. AAAI Conf. Artif. Intell.*, vol. 37, no. 9, 2023, pp. 11121–11128, doi: 10.1609/aaai.v37i9.26317.",
-    48: "S. Bai, J. Z. Kolter, and V. Koltun, “An empirical evaluation of generic convolutional and recurrent networks for sequence modeling,” 2018, *arXiv:1803.01271*.",
-    49: "M. Saerens, P. Latinne, and C. Decaestecker, “Adjusting the outputs of a classifier to new a priori probabilities: A simple procedure,” *Neural Comput.*, vol. 14, no. 1, pp. 21–41, 2002, doi: 10.1162/089976602753284446.",
-    50: "A. H. Murphy, “A new vector partition of the probability score,” *J. Appl. Meteorol.*, vol. 12, no. 4, pp. 595–600, 1973.",
-    51: "H. R. Künsch, “The jackknife and the bootstrap for general stationary observations,” *Ann. Statist.*, vol. 17, no. 3, pp. 1217–1241, 1989.",
-    52: "S. Holm, “A simple sequentially rejective multiple test procedure,” *Scand. J. Statist.*, vol. 6, no. 2, pp. 65–70, 1979.",
-    53: "D. S. Richardson, “Skill and relative economic value of the ECMWF ensemble prediction system,” *Q. J. R. Meteorol. Soc.*, vol. 126, no. 563, pp. 649–667, 2000.",
-    54: "T. Chen and C. Guestrin, “XGBoost: A scalable tree boosting system,” in *Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining*, 2016, pp. 785–794.",
-    55: "L. Prokhorenkova *et al.*, “CatBoost: Unbiased boosting with categorical features,” in *Proc. Adv. Neural Inf. Process. Syst.*, vol. 31, 2018.",
-    56: "Vonter, “india-cpcb-aqi: Hourly air quality data of the Central Pollution Control Board, India,” GitHub, Open Database License. [Online]. Available: https://github.com/Vonter/india-cpcb-aqi. Accessed: Dec. 28, 2026.",
-    46: "National Oceanic and Atmospheric Administration, “NOAA Global Forecast System (GFS).” [Online]. Available: https://registry.opendata.aws/noaa-gfs-bdp-pds/. Accessed: Dec. 28, 2026.",
-}
 if APR and not SIMPLE:
     order = sorted({int(k) for c in cites for k in c.text.strip("[]").split(",")}, key=lambda k: unicodedata.normalize("NFKD", HARVARD[k][1]).encode("ascii", "ignore").lower())
     for c in cites:

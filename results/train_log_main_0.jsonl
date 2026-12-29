@@ -1,0 +1,36 @@
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "All|0", "rows": 500000, "stations": 232, "rate": 0.100726, "rounds": 97, "seconds": 9.6}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "6m|0", "rows": 196079, "stations": 228, "rate": 0.033680302327123254, "rounds": 77, "seconds": 6.4}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "All|1", "rows": 500000, "stations": 232, "rate": 0.100726, "rounds": 78, "seconds": 10.3}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "6m|1", "rows": 196079, "stations": 228, "rate": 0.033680302327123254, "rounds": 77, "seconds": 4.6}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "All|2", "rows": 500000, "stations": 232, "rate": 0.100726, "rounds": 94, "seconds": 11.4}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "6m|2", "rows": 196079, "stations": 228, "rate": 0.033680302327123254, "rounds": 89, "seconds": 4.7}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "simple methods", "seconds": 6.5}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "All, computed", "rows": 500000, "stations": 232, "rate": 0.148224, "rounds": 113, "seconds": 12.3}
+{"job": "main", "h": 24, "quarter": "2020Q3", "model": "All, capped", "rows": 500000, "stations": 232, "rate": 0.100726, "rounds": 97, "seconds": 10.3}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "All|0", "rows": 500000, "stations": 234, "rate": 0.087726, "rounds": 80, "seconds": 8.6}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "6m|0", "rows": 203270, "stations": 228, "rate": 0.0007133369410144144, "rounds": 19, "seconds": 3.1}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "All|1", "rows": 500000, "stations": 234, "rate": 0.087726, "rounds": 93, "seconds": 12.9}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "6m|1", "rows": 203270, "stations": 228, "rate": 0.0007133369410144144, "rounds": 15, "seconds": 2.1}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "All|2", "rows": 500000, "stations": 234, "rate": 0.087726, "rounds": 92, "seconds": 9.9}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "6m|2", "rows": 203270, "stations": 228, "rate": 0.0007133369410144144, "rounds": 17, "seconds": 2.7}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "simple methods", "seconds": 5.4}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "All, computed", "rows": 500000, "stations": 234, "rate": 0.130112, "rounds": 119, "seconds": 15.2}
+{"job": "main", "h": 24, "quarter": "2020Q4", "model": "All, capped", "rows": 500000, "stations": 234, "rate": 0.087726, "rounds": 80, "seconds": 10.3}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "All|0", "rows": 500000, "stations": 264, "rate": 0.103852, "rounds": 89, "seconds": 9.4}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "6m|0", "rows": 222376, "stations": 259, "rate": 0.11926646760441774, "rounds": 102, "seconds": 5.2}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "All|1", "rows": 500000, "stations": 264, "rate": 0.103852, "rounds": 103, "seconds": 10.5}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "6m|1", "rows": 222376, "stations": 259, "rate": 0.11926646760441774, "rounds": 96, "seconds": 5.3}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "All|2", "rows": 500000, "stations": 264, "rate": 0.103852, "rounds": 91, "seconds": 10.1}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "6m|2", "rows": 222376, "stations": 259, "rate": 0.11926646760441774, "rounds": 105, "seconds": 5.6}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "simple methods", "seconds": 4.6}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "All, computed", "rows": 500000, "stations": 264, "rate": 0.150842, "rounds": 113, "seconds": 12.2}
+{"job": "main", "h": 24, "quarter": "2021Q1", "model": "All, capped", "rows": 500000, "stations": 264, "rate": 0.103852, "rounds": 89, "seconds": 10.6}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "All|0", "rows": 500000, "stations": 277, "rate": 0.10899, "rounds": 99, "seconds": 13.2}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "6m|0", "rows": 237807, "stations": 273, "rate": 0.18787924661595326, "rounds": 96, "seconds": 8.7}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "All|1", "rows": 500000, "stations": 277, "rate": 0.10899, "rounds": 91, "seconds": 14.3}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "6m|1", "rows": 237807, "stations": 273, "rate": 0.18787924661595326, "rounds": 93, "seconds": 6.9}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "All|2", "rows": 500000, "stations": 277, "rate": 0.10899, "rounds": 98, "seconds": 11.7}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "6m|2", "rows": 237807, "stations": 273, "rate": 0.18787924661595326, "rounds": 96, "seconds": 6.6}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "simple methods", "seconds": 5.0}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "All, computed", "rows": 500000, "stations": 277, "rate": 0.159998, "rounds": 118, "seconds": 14.0}
+{"job": "main", "h": 24, "quarter": "2021Q2", "model": "All, capped", "rows": 500000, "stations": 277, "rate": 0.10899, "rounds": 99, "seconds": 9.5}

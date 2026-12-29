@@ -1,0 +1,179 @@
+{
+ "aqi/config.py": {
+  "POLLUTANTS": "[\"PM2.5\", \"PM10\", \"NO\", \"NO2\", \"NOx\", \"NH3\", \"CO\",\n              \"SO2\", \"O3\", \"Benzene\", \"Toluene\", \"Xylene\"]",
+  "HORIZONS": "[1, 6, 24, 72]",
+  "BUCKET_EDGES": "[50, 100, 200, 300, 400]",
+  "BUCKETS": "[\"Good\", \"Satisfactory\", \"Moderate\", \"Poor\", \"Very Poor\", \"Severe\"]",
+  "TRAIN_END": "pd.Timestamp(\"2019-01-01\")",
+  "TEST_START": "pd.Timestamp(\"2019-07-01\")",
+  "TEST_END": "pd.Timestamp(\"2020-07-01\")",
+  "LOCKDOWN": "pd.Timestamp(\"2020-03-25\")",
+  "BLOCK_DAYS": "14",
+  "ALPHA": "0.10",
+  "SEED": "42"
+ },
+ "aqi/experts.py": {
+  "LGB_PARAMS": "dict(learning_rate=0.08, num_leaves=95, min_child_samples=200,\n                  subsample=0.8, subsample_freq=1, colsample_bytree=0.7,\n                  reg_lambda=1.0, n_jobs=int(os.environ.get(\"OMP_NUM_THREADS\", -1)), verbosity=-1, random_state=SEED)"
+ },
+ "aqi/features.py": {
+  "LAGS": "[1, 2, 3, 6, 12, 24, 48, 72, 168]",
+  "WINDOWS": "[6, 24, 72]"
+ },
+ "aqi/index.py": {
+  "LEVELS": "[0, 50, 100, 200, 300, 400, 500]",
+  "BREAKS": "{                                           # ug/m3, CO in mg/m3\n    \"PM2.5\": [0, 30, 60, 90, 120, 250, 380],\n    \"PM10\": [0, 50, 100, 250, 350, 430, 510],\n    \"NO2\": [0, 40, 80, 180, 280, 400, 520],\n    \"SO2\": [0, 40, 80, 380, 800, 1600, 2400],\n    \"NH3\": [0, 200, 400, 800, 1200, 1800, 2400],\n    \"CO\": [0, 1, 2, 10, 17, 34, 51],\n    \"O3\": [0, 50, 100, 168, 208, 748, 1288],\n}"
+ },
+ "aqi/recent.py": {
+  "GASES": "[\"PM2.5\", \"PM10\", \"NO\", \"NO2\", \"SO2\", \"O3\", \"CO\"]",
+  "NAMES": "{\"pm25\": \"PM2.5\", \"pm10\": \"PM10\", \"no\": \"NO\", \"no2\": \"NO2\", \"so2\": \"SO2\", \"o3\": \"O3\", \"co\": \"CO\",\n         \"temperature\": \"temp\", \"relativehumidity\": \"rh\", \"wind_speed\": \"ws\", \"wind_direction\": \"wd\"}",
+  "LIMITS": "{\"PM2.5\": (0, 1000), \"PM10\": (0, 1000), \"NO\": (0, 500), \"NO2\": (0, 500), \"SO2\": (0, 200), \"O3\": (0, 500),\n          \"CO\": (0, 50), \"temp\": (-10, 55), \"rh\": (1, 100), \"ws\": (0, 30), \"wd\": (0, 360)}",
+  "WEATHER": "[\"wind_from_e\", \"wind_from_n\", \"wind_speed\", \"calm\", \"temp\", \"rh\", \"temp_change24\", \"wind_mean24\", \"rh_mean24\"]",
+  "UPWIND": "[\"near_aqi\", \"near_pm\", \"near_gap\", \"up_aqi\", \"up_pm\", \"up_gap\", \"up_pm_trend6\"]"
+ },
+ "aqi/severe.py": {
+  "LIMIT": "300",
+  "REGION": "[\"reg200\", \"reg300\", \"reg_q90\", \"nat300\"]",
+  "GFS": "[\"gfs_wind\", \"gfs_u\", \"gfs_v\", \"gfs_temp\", \"gfs_rh\", \"gfs_hpbl\", \"gfs_hpbl_min\", \"gfs_vent\"]"
+ },
+ "scripts/02_leakage_audit.py": {
+  "SPLITS": "(\"random\", \"chronological\", \"station\")"
+ },
+ "scripts/06_report.py": {
+  "MODELS": "[\"LightGBM\", \"Wide & Deep\", \"Equal average\", \"Global weight\", \"Regime gate\"]"
+ },
+ "scripts/07_online.py": {
+  "EXPERTS": "[\"Persistence\", \"Climatology\", \"LightGBM\", \"Wide & Deep\"]",
+  "STRONG": "[\"LightGBM\", \"Wide & Deep\"]",
+  "NAME": "\"Online hybrid\""
+ },
+ "scripts/08_alerts.py": {
+  "MISS": "0.20",
+  "LIMIT": "300"
+ },
+ "scripts/09_build_site.py": {
+  "OUT": "Path(\"docs/data\")",
+  "STATES": "dict(AP=\"Andhra Pradesh\", AS=\"Assam\", BR=\"Bihar\", CH=\"Chandigarh\", DL=\"Delhi\", GJ=\"Gujarat\", HR=\"Haryana\",\n              JH=\"Jharkhand\", KA=\"Karnataka\", KL=\"Kerala\", MH=\"Maharashtra\", ML=\"Meghalaya\", MP=\"Madhya Pradesh\",\n              MZ=\"Mizoram\", OD=\"Odisha\", PB=\"Punjab\", RJ=\"Rajasthan\", TG=\"Telangana\", TN=\"Tamil Nadu\",\n              UP=\"Uttar Pradesh\", WB=\"West Bengal\")",
+  "GRID": "pd.date_range(TEST_START, TEST_END, freq=\"6h\", inclusive=\"left\")"
+ },
+ "scripts/10_fetch_recent.py": {
+  "BASE": "\"https://openaq-data-archive.s3.amazonaws.com/records/csv.gz/\"",
+  "STATIONS": "Path(\"data/recent_stations.json\")",
+  "SCHEMA": "pa.schema([(\"location_id\", pa.int64()), (\"Datetime\", pa.timestamp(\"us\")), (\"parameter\", pa.string()),\n                    (\"units\", pa.string()), (\"value\", pa.float64())])",
+  "START": "dt.date(2025, 2, 19)"
+ },
+ "scripts/12_recent_forecast.py": {
+  "INFO": "{\"StationId\", \"Agency\", \"Datetime\", \"y1\", \"y6\", \"y24\", \"y72\", \"aqi_full\"}"
+ },
+ "scripts/13_build_live_site.py": {
+  "OUT": "Path(\"docs/data\")"
+ },
+ "scripts/14_recent_seeds.py": {
+  "MODELS": "[\"Persistence\", \"Frozen 2015-18\", \"Retrained 2025-26\", \"+ weather\", \"+ weather + upwind\", \"Wide & Deep (full)\", \"Hybrid (full)\"]",
+  "PAIRS": "[(\"Frozen 2015-18\", \"Persistence\"), (\"Retrained 2025-26\", \"Frozen 2015-18\"), (\"+ weather\", \"Retrained 2025-26\"),\n         (\"+ weather + upwind\", \"+ weather\"), (\"Hybrid (full)\", \"+ weather + upwind\"), (\"Hybrid (full)\", \"Frozen 2015-18\")]"
+ },
+ "scripts/16_compare_intervals.py": {
+  "RATES": "(.0001, .0002, .0005, .001, .002, .005, .01, .02, .05)",
+  "GRID": "{\"aci\": [(r, 1) for r in RATES], \"pi\": [(r, k) for r in RATES for k in (.03, .1, .3, 1)]}",
+  "OURS": "\"Proposed (tracking, per category)\""
+ },
+ "scripts/17_diagnostics.py": {
+  "CATS": "[\"Good\", \"Satisfactory\", \"Moderate\", \"Poor\", \"Very Poor\", \"Severe\"]"
+ },
+ "scripts/18_fetch_gfs.py": {
+  "URL": "\"https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{d:%Y%m%d}/00/atmos/gfs.t00z.pgrb2.1p00.f{lead:03d}\"",
+  "FIELDS": "{\":TMP:2 m above ground:\": \"gfs_temp\", \":RH:2 m above ground:\": \"gfs_rh\", \":UGRD:10 m above ground:\": \"gfs_u\",\n          \":VGRD:10 m above ground:\": \"gfs_v\", \":HPBL:surface:\": \"gfs_hpbl\"}",
+  "LEADS": "range(6, 103, 6)",
+  "DAYS": "pd.date_range(\"2025-02-15\", \"2026-12-24\")",
+  "OUT": "Path(\"data/gfs\")"
+ },
+ "scripts/19_severe.py": {
+  "WEIGHTS": "(2, 4, 8)",
+  "RADIUS_KM": "300"
+ },
+ "scripts/20_deep_baselines.py": {
+  "RADIUS_KM": "300",
+  "VARS": "{2019: [\"aqi\", \"PM2.5\", \"PM10\", \"NO2\", \"O3\", \"CO\"],\n        2026: [\"aqi\", \"PM2.5\", \"PM10\", \"NO2\", \"O3\", \"CO\", \"wind_from_e\", \"wind_from_n\", \"temp\", \"rh\"]}"
+ },
+ "scripts/21_severe_followup.py": {
+  "WEEKS": "8",
+  "REF": "\"Current hybrid forecast\"",
+  "NO_PROBABILITY": "(REF, \"Current AQI only\")",
+  "PLAIN": "[\"PB\", \"CH\", \"HR\", \"DL\", \"UP\", \"BR\", \"WB\"]",
+  "KEY": "[\"StationId\", \"Datetime\"]"
+ },
+ "scripts/22_severe_figures.py": {
+  "LABEL": "{\"Exceedance model\": \"Risk classifier\", \"+ regional inputs\": \"+ regional inputs\", \"+ weather forecasts\": \"+ weather forecasts\",\n         \"Patch transformer\": \"Patch transformer\", \"Graph transformer\": \"Graph transformer\"}",
+  "MAPS": "{\"fixed map\": (ORANGE, \"s\", \"fixed map\"), \"rolling map\": (BLUE, \"o\", \"rolling map\"), \"own probability\": (INK, \"D\", \"own probability\")}"
+ },
+ "scripts/23_winter_test.py": {
+  "DATES": "dict(train_end=pd.Timestamp(\"2025-08-01\"), test_start=pd.Timestamp(\"2025-10-01\"), test_end=pd.Timestamp(\"2026-04-01\"))",
+  "RADIUS_KM": "300",
+  "TRAIN_RATE": "{24: (7598 / 280099, 712 / 280099), 72: (7270 / 266930, 716 / 266930)}"
+ },
+ "scripts/24_aqi_checks.py": {
+  "CATS": "[\"Good\", \"Satisfactory\", \"Moderate\", \"Poor\", \"Very Poor\", \"Severe\"]"
+ },
+ "scripts/25_tuned_baselines.py": {
+  "N": "int(os.environ.get(\"OMP_NUM_THREADS\", 2))"
+ },
+ "scripts/26_warning_value.py": {
+  "F": "importlib.import_module(\"21_severe_followup\")",
+  "H": "24",
+  "RATIOS": "(.02, .05, .1, .2, .3, .5, .7)"
+ },
+ "scripts/27_split_manifest.py": {
+  "WINTER": "dict(train_end=pd.Timestamp(\"2025-08-01\"), test_start=pd.Timestamp(\"2025-10-01\"), test_end=pd.Timestamp(\"2026-04-01\"))"
+ },
+ "scripts/29_explain_risk.py": {
+  "M19": "importlib.import_module(\"19_severe\")",
+  "PARTS": "{\"aqi_mean\": \"AQI, {} h mean\", \"aqi_std\": \"AQI, {} h spread\", \"aqi_lag\": \"AQI {} h ago\", \"aqi_trend\": \"AQI, {} h trend\"}",
+  "X": "X[[c for c in X if c not in REGION + GFS] + REGION + GFS]",
+  "Z": "X.iloc[te[pick]]",
+  "C": "pd.DataFrame(m.predict_proba(Z, pred_contrib=True)[:, :-1], columns=X.columns)",
+  "S": "S / S.sum()",
+  "A": "100 * S.loc[imp.index[:11]]"
+ },
+ "scripts/30_fetch_cpcb.py": {
+  "URL": "\"https://github.com/Vonter/india-cpcb-aqi/releases/latest/download/\"",
+  "FILES": "{\"hourly.parquet\": \"cpcb-hourly-air-quality.parquet\", \"aqi_wide.parquet\": \"cpcb-aqi.parquet\"}",
+  "OUT": "Path(\"data/cpcb\")",
+  "COLS": "{\"PM2.5 (µg/m³)\": \"PM2.5\", \"PM10 (µg/m³)\": \"PM10\", \"NO (µg/m³)\": \"NO\", \"NO2 (µg/m³)\": \"NO2\", \"SO2 (µg/m³)\": \"SO2\", \"Ozone (µg/m³)\": \"O3\", \"CO (mg/m³)\": \"CO\"}"
+ },
+ "scripts/31_holdout.py": {
+  "QUARTERS": "pd.period_range(\"2020Q3\", \"2024Q4\", freq=\"Q\")",
+  "KEEP": "[\"StationId\", \"Datetime\", \"first\", \"y\", \"y_pub\", \"pub\"]"
+ },
+ "scripts/32_tail_losses.py": {
+  "M19": "importlib.import_module(\"19_severe\")"
+ },
+ "scripts/34_published_truth.py": {
+  "KEY": "[\"StationId\", \"Datetime\"]"
+ },
+ "scripts/37_site_warnings.py": {
+  "R": "R[(R.truth == \"computed AQI\") & (R.limit == 300)].set_index([\"model\", \"map\"]).brier"
+ },
+ "scripts/38_published_table.py": {
+  "F": "importlib.import_module(\"30_fetch_cpcb\")",
+  "PUB_LAGS": "(3, 6, 24, 48, 72, 168)"
+ },
+ "scripts/39_published_models.py": {
+  "KEEP": "[\"StationId\", \"Datetime\", \"State\", \"City\", \"first\", \"sealed\", *(f\"{a}{h}\" for a in \"yp\" for h in (6, 24, 72))]",
+  "MONDAY": "pd.Timestamp(\"2018-01-01\")",
+  "HISTORY": "[\"pub\", \"pub_lag3\", \"pub_lag6\", \"pub_lag24\", \"pub_lag48\", \"pub_lag72\", \"pub_lag168\", \"pub_mean24\", \"pub_mean72\", \"pub_max24\", \"aqi\", \"aqi_mean24\", \"aqi_mean72\", \"hour_sin\", \"hour_cos\", \"month_sin\", \"month_cos\"]"
+ },
+ "scripts/40_published_score.py": {
+  "SIMPLE": "[\"Climatology\", \"Persistence\", \"Logistic\", \"Additive\"]",
+  "SEASONS": "[\"Winter\", \"Spring\", \"Monsoon\", \"Post-monsoon\"]",
+  "BINS": "200",
+  "PAIRS": "[((\"All\", W), (\"6m\", W)), ((\"All\", O), (\"6m\", O)), ((\"All\", W), (\"All\", O)), ((\"6m\", W), (\"6m\", O)), ((\"All\", W), (\"All, computed\", W)), ((\"All\", O), (\"All, computed\", O)), ((\"All, capped\", W), (\"All\", W)), *[((\"All\", W), (s, W)) for s in SIMPLE], ((\"Logistic\", W), (\"Persistence\", W))]"
+ },
+ "scripts/41_interval_checks.py": {
+  "CATS": "[\"Good\", \"Satisfactory\", \"Moderate\", \"Poor\", \"Very Poor\", \"Severe\"]"
+ },
+ "scripts/42_data_checks.py": {
+  "F": "importlib.import_module(\"30_fetch_cpcb\")"
+ },
+ "scripts/43_reproducibility.py": {
+  "DATA": "[\"station_hour.csv\", \"recent_hourly.parquet\", \"gfs.parquet\", \"cpcb/hourly.parquet\", \"cpcb/aqi_wide.parquet\", \"era_old.parquet\", \"era_recent.parquet\", \"holdout.parquet\", \"published_dev.parquet\", \"published_final.parquet\"]"
+ }
+}

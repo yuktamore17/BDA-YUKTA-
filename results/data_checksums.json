@@ -1,0 +1,42 @@
+{
+ "station_hour.csv": {
+  "bytes": 219675434,
+  "sha256": "26a423c66fe9763064d580ffb007150375cfa2056e62b29d52b1b7857af54fde"
+ },
+ "recent_hourly.parquet": {
+  "bytes": 112341087,
+  "sha256": "0a3aed6c3d548ed04bbc5dcfe1c198fe98ba73dee437133ddf43a8c29f937718"
+ },
+ "gfs.parquet": {
+  "bytes": 58817182,
+  "sha256": "ca826a13af20f46454f1655c5acab3ae12020a34299081627d7adaf1083783b9"
+ },
+ "cpcb/hourly.parquet": {
+  "bytes": 1160041302,
+  "sha256": "5bc59aed474b5e63f68e1b3bdaca5afdd57daf6193e21b560583ab549286bbe1"
+ },
+ "cpcb/aqi_wide.parquet": {
+  "bytes": 31335679,
+  "sha256": "fa5b435e7ccb6877d01ca32bf4ad36ab095284beb5267f8817478b52676c136c"
+ },
+ "era_old.parquet": {
+  "bytes": 155676109,
+  "sha256": "61fa740a1026a2e0cad5eae92129f7b714bf5cdc94b3a584e87fed1d2c27a0ad"
+ },
+ "era_recent.parquet": {
+  "bytes": 401937832,
+  "sha256": "e79b286b444fb67f30341220d572d704e8dd3c255a325e102cfbcd64f2a4e1a4"
+ },
+ "holdout.parquet": {
+  "bytes": 664171877,
+  "sha256": "6d386045d8b2ccc018e224966f6c43f91a944b3d75c157b0afe21396db5dca7d"
+ },
+ "published_dev.parquet": {
+  "bytes": 798724551,
+  "sha256": "1cb8705c7a82a419ea89c2ee97cacbcb84750c423f82beb8f363e767a5b18f58"
+ },
+ "published_final.parquet": {
+  "bytes": 370710095,
+  "sha256": "6c24f2d5d8fe0d9112717c369b7663b5e8f80bc7b6b8c38213b6581f4f34b4a0"
+ }
+}
