@@ -1,6 +1,9 @@
 """Build the manuscript in IEEE journal format. Every result is read from results/, never typed in.
 
     python paper/build_paper.py paper/Leakage_Free_AQI_Forecasting.docx
+    python paper/build_paper.py paper/IEEE_Access_submission.docx Access-Template-2024.docx
+
+The second form fills the official IEEE Access Word template, which is linked in the journal's submission checklist.
 """
 import json
 import re
@@ -89,22 +92,62 @@ chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV"]
-COL = 3.5                                         # IEEE column width in inches
-d = docx.Document()
-st = d.styles["Normal"]
-st.font.name, st.font.size = "Times New Roman", Pt(10)
-st.element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "Times New Roman")
-st.paragraph_format.space_after, st.paragraph_format.line_spacing = Pt(0), 1.0
-for lvl in (1, 2):
-    h = d.styles[f"Heading {lvl}"]
-    h.font.name, h.font.size, h.font.bold, h.font.italic = "Times New Roman", Pt(10), False, lvl == 2
-    h.font.small_caps, h.font.color.rgb = lvl == 1, RGBColor(0, 0, 0)
-    rf = h.element.get_or_add_rPr().get_or_add_rFonts()
-    for k in [k for k in rf.attrib if "Theme" in k]:
-        del rf.attrib[k]
-    rf.set(qn("w:hAnsi"), "Times New Roman"); rf.set(qn("w:ascii"), "Times New Roman")
-    h.paragraph_format.space_before, h.paragraph_format.space_after = Pt(9 if lvl == 1 else 6), Pt(4 if lvl == 1 else 3)
-    h.paragraph_format.alignment, h.paragraph_format.keep_with_next = AL.CENTER if lvl == 1 else AL.LEFT, True
+TEMPLATE = sys.argv[2] if len(sys.argv) > 2 else None      # official IEEE Access Word template
+COL = 3.34 if TEMPLATE else 3.5                            # column width in inches
+d = docx.Document(TEMPLATE)
+if not TEMPLATE:
+    st = d.styles["Normal"]
+    st.font.name, st.font.size = "Times New Roman", Pt(10)
+    st.element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "Times New Roman")
+    st.paragraph_format.space_after, st.paragraph_format.line_spacing = Pt(0), 1.0
+    for lvl in (1, 2):
+        h = d.styles[f"Heading {lvl}"]
+        h.font.name, h.font.size, h.font.bold, h.font.italic = "Times New Roman", Pt(10), False, lvl == 2
+        h.font.small_caps, h.font.color.rgb = lvl == 1, RGBColor(0, 0, 0)
+        rf = h.element.get_or_add_rPr().get_or_add_rFonts()
+        for k in [k for k in rf.attrib if "Theme" in k]:
+            del rf.attrib[k]
+        rf.set(qn("w:hAnsi"), "Times New Roman"); rf.set(qn("w:ascii"), "Times New Roman")
+        h.paragraph_format.space_before, h.paragraph_format.space_after = Pt(9 if lvl == 1 else 6), Pt(4 if lvl == 1 else 3)
+        h.paragraph_format.alignment, h.paragraph_format.keep_with_next = AL.CENTER if lvl == 1 else AL.LEFT, True
+
+
+def unnumbered(p):
+    """Numbers are typed, so that Word, LibreOffice and the text references always agree."""
+    pr = p._p.get_or_add_pPr().get_or_add_numPr()
+    pr.get_or_add_ilvl().val, pr.get_or_add_numId().val = 0, 0
+    p.paragraph_format.left_indent, p.paragraph_format.first_line_indent = Inches(0), Inches(0)
+    return p
+
+
+if TEMPLATE:
+    body = d.element.body
+    first, _, later = [x for x in body.iter(qn("w:sectPr"))][:3]    # one column; two columns; two columns with running header
+    for x in list(body):
+        body.remove(x)
+    body.append(later)
+    refs = {x.tag.split("}")[1]: x for x in later.findall(qn("w:footerReference")) + later.findall(qn("w:headerReference"))}
+    for kind in ("footerReference", "headerReference"):             # page 1 keeps the front header; later pages get the running one
+        first.find(qn(f"w:{kind}")).set(qn("w:type"), "first")
+        run = OxmlElement(f"w:{kind}")
+        run.set(qn("w:type"), "default"); run.set(qn("r:id"), refs[kind].get(qn("r:id")))
+        first.insert(0, run)
+    first.find(qn("w:docGrid")).addprevious(OxmlElement("w:titlePg"))
+    used = set(re.findall(r'r:id="(rId\d+)"', first.xml + later.xml))
+    for rid, rel in list(d.part.rels.items()):
+        if rid not in used and rel.reltype.rsplit("/", 1)[-1] in ("image", "oleObject", "hyperlink", "header", "footer"):
+            del d.part.rels[rid]
+    for rid in used:
+        for t in d.part.rels[rid].target_part.element.iter(qn("w:t")):
+            t.text = (t.text or "").replace("Author Name", "[First Author] et al.").replace("2017", "XXXX")
+            t.text = re.sub(r"Preparation of Papers.*", "Leakage-Aware Probabilistic AQI Forecasting", t.text)
+        for t in list(d.part.rels[rid].target_part.element.iter(qn("w:t"))):
+            if (t.text or "").strip().isdigit():                    # the template has a typed page number here
+                n = OxmlElement("w:fldSimple")
+                n.set(qn("w:instr"), " PAGE ")
+                t.getparent().addprevious(n)
+                n.append(t.getparent())
+after_heading = [True]
 
 
 def page(section, columns):
@@ -118,13 +161,23 @@ def page(section, columns):
     c.set(qn("w:num"), str(columns)); c.set(qn("w:space"), "360")
 
 
+# Moved to a separate file in the IEEE Access version, to stay clearly under the journal's 20 pages
+EXTRA = ("Test MAE for hourly", "MAE of the equal average", "Further point baselines", "Alert rules on July", "Tuned risk classifiers", "episode_example.png") if TEMPLATE else ()
+extra = docx.Document()
+extra.styles["Normal"].font.name, extra.styles["Normal"].font.size = "Times New Roman", Pt(10)
+is_extra = lambda name: name.startswith(EXTRA) if EXTRA else False
+
+
 def number(kind, key):
     """Number of the table whose caption, or the figure whose file name, starts with key, in order of appearance."""
     source = Path(__file__).read_text(encoding="utf-8")
     names = re.findall(r'^table\("Table \d+: ([^"]+)"' if kind == "T" else r'^figure\("([^"]+)"', source, re.M)
     hits = [i for i, n in enumerate(names, 1) if n.startswith(key)]
     assert len(hits) == 1, (kind, key, hits)
-    return f"Table {ROMAN[hits[0]]}" if kind == "T" else f"Fig. {hits[0]}"
+    name = names[hits[0] - 1]
+    n = 1 + sum(is_extra(x) == is_extra(name) for x in names[:hits[0] - 1])
+    word = "Table" if kind == "T" else "Fig."
+    return f"{word} S{n}" if is_extra(name) else f"{word} {ROMAN[n] if kind == 'T' else n}"
 
 
 def ieee(text):
@@ -140,7 +193,10 @@ def para(text, align=AL.JUSTIFY, size=10, bold=False, after=4, keep=False, inden
     p.alignment = align
     f = p.paragraph_format
     f.space_after, f.keep_with_next = Pt(after), keep
-    if indent and align == AL.JUSTIFY:
+    if TEMPLATE and size == 10:
+        p.style, f.space_after = d.styles["PARA" if after_heading[0] else "PARA_Indent"], Pt(0)
+        after_heading[0] = False
+    elif indent and align == AL.JUSTIFY:
         f.first_line_indent = Inches(.17)
     for part in re.split(r"(\[[\d,]+\])", ieee(text)):
         if part:
@@ -164,17 +220,33 @@ def eq(text):
     f.space_before, f.space_after = Pt(4), Pt(6)
     f.tab_stops.add_tab_stop(Inches(COL / 2 - .1), TAB.CENTER)
     f.tab_stops.add_tab_stop(Inches(COL), TAB.RIGHT)
-    p.add_run("\t" + text).italic = True
-    p.add_run(f"\t({next(_eq)})")
+    for t, slanted in (("\t" + text, True), (f"\t({next(_eq)})", False)):
+        t = p.add_run(t)
+        t.italic, t.font.size = slanted, Pt(9 if TEMPLATE and len(text) > 55 else 10)
 
 
-_tables, _figures = iter(range(1, 99)), iter(range(1, 99))
+_tables, _figures, _extra_tables, _extra_figures = (iter(range(1, 99)) for _ in range(4))
 
 
+def in_extra(draw):
+    """Send a table or figure of EXTRA to the supplementary file."""
+    def wrapped(first, *rest, **kw):
+        global d, COL
+        if not is_extra(re.sub(r"^Table \d+: ", "", first)):
+            return draw(first, *rest, **kw)
+        d, COL, keep = extra, 5.5, (d, COL)
+        try:
+            draw(first, *rest, **kw)
+        finally:
+            d, COL = keep
+    return wrapped
+
+
+@in_extra
 def table(caption, head, rows, widths):
     """Caption above in small capitals; anything after its first sentence becomes a note below."""
     title, _, note = re.sub(r"^Table \d+: ", "", caption).partition(". ")
-    p = para(f"TABLE {ROMAN[next(_tables)]}", AL.CENTER, 8, after=0, keep=True)
+    p = para("TABLE " + (f"S{next(_extra_tables)}" if d is extra else ROMAN[next(_tables)]), AL.CENTER, 8, after=0, keep=True)
     p.paragraph_format.space_before = Pt(8)
     para(title.rstrip("."), AL.CENTER, 8, after=3, keep=True).runs[0].font.small_caps = True
     t = d.add_table(rows=1 + len(rows), cols=len(head))
@@ -186,6 +258,11 @@ def table(caption, head, rows, widths):
         m.append(x)
     t._tbl.tblPr.find(qn("w:tblLook")).addprevious(m)
     widths = [w * (COL - .02) / sum(widths) for w in widths]
+    wide = lambda w: .05 + sum(.075 if c.isupper() or c in "mw%&" else .034 if c in "iltjfr.,:-()1" else .054 for c in w)
+    least = [max(wide(w) for row in [head, *rows] for w in str(row[j]).split() or [""]) for j in range(len(head))]      # no break inside a word
+    short = sum(max(0, a - w) for a, w in zip(least, widths))
+    room = sum(max(0, w - a) for a, w in zip(least, widths))
+    widths = [a if w < a else w - (w - a) * min(1, short / room) if room else w for a, w in zip(least, widths)]
     for j, w in enumerate(widths):
         t.columns[j].width = Inches(w)
     for i, row in enumerate([head, *rows]):
@@ -214,13 +291,21 @@ def table(caption, head, rows, widths):
         d.paragraphs[-1].paragraph_format.line_spacing = Pt(6)
 
 
+@in_extra
 def figure(name, caption, width=COL):
     p = d.add_paragraph()
     p.alignment, p.paragraph_format.keep_with_next, p.paragraph_format.space_before = AL.CENTER, True, Pt(6)
     p.add_run().add_picture(str(R / "figures" / name), width=Inches(COL - .03))
     text = re.sub(r"^Figure \d+: ", "", caption)
     p._p.xpath(".//wp:docPr")[0].set("descr", text)
-    para(f"Fig. {next(_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
+    if d is extra:
+        para(f"FIGURE S{next(_extra_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
+    elif TEMPLATE:
+        c = unnumbered(d.add_paragraph(style="Fig Caption"))
+        c.add_run(f"FIGURE {next(_figures)}.  {text}")
+        c.paragraph_format.space_after = Pt(8)
+    else:
+        para(f"Fig. {next(_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
 
 
 _sub = {"n": 0}
@@ -229,6 +314,11 @@ _sub = {"n": 0}
 def h1(t):
     m = re.match(r"(\d)\. (.*)", t)
     _sub["n"] = 0
+    after_heading[0] = True
+    if TEMPLATE:
+        p = unnumbered(d.add_paragraph((f"{ROMAN[int(m[1])]}. {m[2]}" if m else t).upper(), style="H1"))
+        p.paragraph_format.keep_with_next = True
+        return
     d.add_heading(f"{ROMAN[int(m[1])]}. {m[2]}" if m else t, 1)
 
 
@@ -236,16 +326,34 @@ def h2(t):
     _sub["n"] += 1
     words = re.sub(r"^\d\.\w ", "", t).split()
     small = {"a", "and", "for", "in", "of", "the", "to", "was", "with", "not", "by"}
+    if TEMPLATE:
+        after_heading[0] = True
+        p = unnumbered(d.add_paragraph(f"{chr(64 + _sub['n'])}. {' '.join(words).upper()}", style="H2_Cont"))
+        p.paragraph_format.keep_with_next, p.paragraph_format.space_before = True, Pt(9)
+        return
     d.add_heading(f"{chr(64 + _sub['n'])}. " + " ".join(w if w in small and i else w[0].upper() + w[1:] for i, w in enumerate(words)), 2)
 
+if TEMPLATE:
+    extra.add_paragraph().add_run("Supplementary Material").bold = True
+    extra.add_paragraph("Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift: High-Pollution Risk Assessment in India. The tables and the figure are discussed in the main article, which also defines all terms.")
+
 # ------------------------------------------------------------------ front matter
-para("Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift: High-Pollution Risk Assessment in India", AL.CENTER, 24, after=10)
-page(d.sections[0], 1)
-para("[FIRST AUTHOR]¹, [SECOND AUTHOR]¹, and [THIRD AUTHOR]²", AL.CENTER, 11, after=4)
-para("¹[Department, institution, city, country]", AL.CENTER, 8, after=0)
-para("²[Department, institution, city, country]", AL.CENTER, 8, after=0)
-para("Corresponding author: [name and e-mail address]", AL.CENTER, 8, after=12)
-page(d.add_section(WD_SECTION.CONTINUOUS), 2)
+TITLE = "Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift: High-Pollution Risk Assessment in India"
+NAMES = "[FIRST AUTHOR]¹, [SECOND AUTHOR]¹, and [THIRD AUTHOR]²"
+PLACES = ("¹[Department, institution, city, country]", "²[Department, institution, city, country]")
+CONTACT = "Corresponding author: [name and e-mail address]"
+if TEMPLATE:
+    for t, style in (("Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.", "DOP"), ("Digital Object Identifier 10.1109/ACCESS.XXXX.Doi Number", "DOI"), (TITLE, "Paper Title"), (NAMES, "AU"),
+                     (PLACES[0], "PI_No Space"), (PLACES[1], "PI_No Space"), (CONTACT, "PI_No Space"), ("[Funding statement: “This work was supported in part by ... under Grant ...”, or delete this line.]", "PI")):
+        d.add_paragraph(t, style=style)
+else:
+    para(TITLE, AL.CENTER, 24, after=10)
+    page(d.sections[0], 1)
+    para(NAMES, AL.CENTER, 11, after=4)
+    for t in PLACES:
+        para(t, AL.CENTER, 8, after=0)
+    para(CONTACT, AL.CENTER, 8, after=12)
+    page(d.add_section(WD_SECTION.CONTINUOUS), 2)
 worst_a, worst_s = gap.loc[(24, "category", "Adaptive, regime"), "max"], gap.loc[(24, "category", "Static, pooled"), "max"]
 e24 = ec.loc[(24, "2019-20", "Hybrid", "Above 300")]
 own, best = fu[2026, 24].loc[(GFS, OWN)], fu[2026, 24].loc[(CUR, ROL)]
@@ -258,19 +366,23 @@ abst = para(f"Air pollution warnings need probabilities that stay reliable when 
           f"A variant chosen on 2026 data failed a planned test on another winter, because its training data held no full winter. That suggested two hypotheses, which we fixed in advance and tested on {hA.hours / 1e6:.1f} million forecasts from July 2020 to December 2024 that the project had never used. Both hold: a classifier trained on an older full year beats one trained on the latest half year "
           f"(Brier score {hC.brier:.4f} against {hA.brier:.4f}), and one frozen since 2018 beats a recent point forecast with weekly recalibration ({hF.brier:.4f} against {hPA.brier:.4f}). The published hourly AQI, however, averages hourly sub-indices and exceeds 300 less often than the written rule. Against it the frozen probabilities are too high ({pF.brier:.4f}) until they are recalibrated weekly on published values ({pFw.brier:.4f}). "
           "We therefore recommend training on full years and recalibrating weekly. False alarms remain frequent.", size=9, bold=True, after=4)
-lead = abst.runs[0]._r
-x = abst.add_run("Abstract—")
-x.bold, x.italic, x.font.size = True, True, Pt(9)
-lead.addprevious(x._r)
 kw = para("Air quality index, calibration, conformal prediction, data leakage, distribution shift, early warning, probabilistic forecasting", size=9, bold=True, after=6)
-lead = kw.runs[0]._r
-x = kw.add_run("Index Terms—")
-x.bold, x.italic, x.font.size = True, True, Pt(9)
-lead.addprevious(x._r)
+for p, word, style in ((abst, "Abstract", "Abstract"), (kw, "Index Terms", "IT")):
+    lead, x = p.runs[0], p.add_run(word.upper() + " " if TEMPLATE else word + "—")
+    if TEMPLATE:
+        p.style, p.paragraph_format.space_after, p.paragraph_format.first_line_indent = d.styles[style], None, None
+        lead.bold = lead.font.size = None
+        x._r.get_or_add_rPr().get_or_add_rStyle().val = "H5CharChar"
+    else:
+        x.bold, x.italic, x.font.size = True, True, Pt(9)
+    lead._r.addprevious(x._r)
+if TEMPLATE:
+    d.add_paragraph()._p.get_or_add_pPr().append(first)
+
 
 h1("1. Introduction")
 para("Air pollution is one of the most serious risks to urban health in India, driven by industry, traffic, biomass burning and winter weather "
-     "that traps pollutants near the ground. Reliable AQI forecasts let authorities and residents act before exposure happens. Deep recurrent models[1], "
+     "that traps pollutants near the ground. Reliable forecasts of the Air Quality Index (AQI) let authorities and residents act before exposure happens. Deep recurrent models[1], "
      "spatio-temporal attention[2], graph convolution[3] and optimised hybrids[4] have all been proposed for this purpose, and reported accuracy is often very high.")
 para("High accuracy is only useful if it survives deployment. Two common design choices can break that link. The first is target leakage, where an input "
      "contains information that would not exist at prediction time; it has been documented across many fields that use machine learning[29]. The second is random "
@@ -298,16 +410,16 @@ for t in ("Automated leakage checks for cleaning, features, outcomes, splits and
     p.runs[0].text = "• " + p.runs[0].text
 
 h1("2. Related work")
-para("Deep learning for AQI. Hybrid recurrent networks such as LSTM-GRU have been applied to Delhi[1] and to cities in Bangladesh[22]. Convolutional and recurrent "
+para("Deep learning for AQI. Hybrid recurrent networks that join long short-term memory (LSTM) and gated recurrent units (GRU) have been applied to Delhi[1] and to cities in Bangladesh[22]. Convolutional and recurrent "
      "hybrids have been used for Indian cities[13] and with satellite-derived variables[12]. ADNNet adds attention to a feed-forward network[9], and other work combines attention, "
-     "ARIMA, quantum-inspired optimisation and XGBoost[4]. For hourly data in Azamgarh, a feed-forward network was the most accurate of six deep models[6]. Surveys note inconsistent "
+     "autoregressive integrated moving average (ARIMA) models, quantum-inspired optimisation and XGBoost[4]. For hourly data in Azamgarh, a feed-forward network was the most accurate of six deep models[6]. Surveys note inconsistent "
      "datasets and limited explainability as open problems[7,10].")
 para("Big data systems. Spark has been used for AQI classification[14]. SmartAirQ describes governance and "
      "infrastructure for urban air quality data[20]. Multi-step forecasts have been built from decomposition and deep echo state networks on hourly pollution data[23].")
 para("Tabular and hybrid models. Wide & Deep networks combine memorisation through a linear part with generalisation through a deep part[30]. LightGBM is an efficient gradient boosting "
      "method for tabular data[31]. We keep both as base models.")
 para("Uncertainty. Conformalised quantile regression turns quantile forecasts into intervals with finite-sample coverage when data are exchangeable[32]. Adaptive conformal inference drops "
-     "that assumption by updating the error level online[33], and conformal PID control tracks the score quantile directly[34]. Online conformal methods have also been studied for multi-step "
+     "that assumption by updating the error level online[33], and conformal proportional–integral–derivative (PID) control tracks the score quantile directly[34]. Online conformal methods have also been studied for multi-step "
      "forecasts, where outcomes arrive late[35]. Conformal intervals have already been added to spatio-temporal models of pollutants at Delhi stations[37] and to graph-based support vector regression[38], so conformal prediction for Indian air quality is not new in itself. Our interval method builds on this work. Its specific addition is to combine quantile tracking, a separate margin per AQI category and a strict "
      "feedback delay, evaluated on pollution data under real distribution shift. Related risk-control methods motivate the alert rule[36].")
 
@@ -317,7 +429,7 @@ para("Severe events. Comparing models only on hours that turned out extreme rewa
 para("Changing base rates. When an event becomes more common but its signature stays the same, a classifier's probabilities can be corrected with the ratio of the old and new rates[49]. Seasons change the rate of high pollution more than tenfold, so this theory is directly relevant here.")
 
 h1("3. Data")
-para("We use hourly station data from the Central Pollution Control Board, published on Kaggle[26,27]. The file has 2,589,083 rows from 110 stations between 1 January 2015 and "
+para("We use hourly station data from the Central Pollution Control Board (CPCB), published on Kaggle[26,27]. The file has 2,589,083 rows from 110 stations between 1 January 2015 and "
      "1 July 2020, with 12 pollutants, the AQI and its category. AQI is present in 2,018,893 rows from 109 stations. Xylene is missing in 80% of rows, NH₃ in 48% and PM10 in 43%.")
 para("The original study removed every row with a missing value. This keeps 203,693 rows (8%) from only 20 stations, so its results did not describe the national network. We keep every row "
      "with an AQI value. LightGBM handles missing inputs directly, and the neural network receives a missingness flag for each incomplete feature.")
@@ -329,7 +441,7 @@ table("Table 1: Chronological split. Counts are for the 24 h horizon.", ["Part",
 para("@T<Chronological split> gives the split. A row belongs to a part only if both its origin and its target time fall inside it, so no outcome crosses a boundary. The test year covers all seasons and includes the national lockdown "
      "that began on 25 March 2020. Thirty-two test stations have no training data.")
 
-para("For 2025–2026 we also use archived weather forecasts from the Global Forecast System (GFS) of the US National Oceanic and Atmospheric Administration[46]: the 00 UTC run of each of 678 days, leads 6 to 102 h, on a grid of 1°. We extract "
+para("For 2025–2026 we also use archived weather forecasts from the Global Forecast System (GFS) of the US National Oceanic and Atmospheric Administration (NOAA)[46]: the run at 00 Coordinated Universal Time (UTC) on each of 678 days, leads 6 to 102 h, on a grid of 1°. We extract "
      "temperature, relative humidity, wind and mixing height at each station. A run counts as available six hours after it starts.")
 
 pubc, unt, eff = ck["published"], ck["units"], ck["effect"]
@@ -388,7 +500,7 @@ eq("q(r) ← q(r) + η · ( m(r, t−h) − α ),   α = 0.10")
 para("where m(r, t−h) is the share of forecasts issued at hour t − h in category r that missed. A forecast issued at s is scored at s + h, so it can influence other forecasts only from "
      "that hour on. The margin grows when intervals miss too often and shrinks otherwise. No model is retrained. The step size η is chosen by replaying the calibration blocks. Comparing "
      "static with adaptive and pooled with per-category margins gives a two-by-two ablation.")
-para("We also compare with two published online rules. Adaptive conformal inference[33] moves the error level and reads the margin from the calibration scores. Conformal PID control[34] tracks the margin and adds an integral of past errors; "
+para("We also compare with two published online rules. Adaptive conformal inference (ACI)[33] moves the error level and reads the margin from the calibration scores. Conformal PID control[34] tracks the margin and adds an integral of past errors; "
      "we leave out its optional model of the scores. Both are run with one margin and with one margin per category. All methods share the same quantile models, calibration blocks and feedback delay, and each tunes its settings by replaying the calibration blocks. "
      "The category is always that of the AQI when the forecast is issued, because the later category is unknown at that time.")
 h2("4.5 Alerts with a set detection rate")
@@ -396,7 +508,7 @@ para("Among hours when the AQI is at most 300, an event is an AQI above 300 at t
      "at most 20% of calibration events, with a finite-sample correction. This target was fixed before the test data were examined for this task. We also test an adaptive version that uses the tracking rule of Section 4.4.")
 para("Hours within one pollution episode are not separate warnings, so we also count episodes: runs of hours above 300 at a station, joined when gaps are 6 h or less. An episode is caught if an alert issued before it began pointed to an hour inside it.")
 h2("4.6 Evaluation")
-para("We report MAE, RMSE and R², averaged over three random seeds for trained models (one for the GRU). Differences in MAE carry 95% confidence intervals from a bootstrap that resamples whole weeks, since hours and stations within "
+para("We report the mean absolute error (MAE), root mean square error (RMSE) and coefficient of determination (R²), averaged over three random seeds for trained models (one for the GRU). Differences in MAE carry 95% confidence intervals from a bootstrap that resamples whole weeks, since hours and stations within "
      "a week are dependent. Intervals are judged by coverage, width and the Winkler score, where lower is better; differences between interval methods use the same weekly bootstrap.")
 h2("4.7 Implementation")
 ds = json.loads((R / "dask_scaling.json").read_text())
@@ -417,7 +529,7 @@ para("The models, the fixed map, the Brier score at 24 h and the criterion for s
 para("Winter test. After the exploratory analysis we wrote a second plan and published it in the repository before training. It names one procedure, the classifier with regional and weather inputs using its own probability, and one comparison, with the hybrid under the weekly map. Only the dates move: training February to July 2025, gate and calibration blocks in August and September, "
      "and a test on forecasts from October 2025 to March 2026. These months had served as training data before, but no model had been scored on them. The plan also names secondary tests: the limit of 400, 72 h, and a classifier trained on 2015–2018 and applied unchanged.")
 para("Further baselines. LightGBM, XGBoost[54] and CatBoost[55] receive the same inputs, the same six random settings and the same 120,000 training rows for tuning on gate blocks, and are then refitted on all rows (one seed). DLinear[47] and a temporal convolutional network (TCN)[48] follow the training scheme of the transformers. The TCN reads the same inputs (one seed). DLinear forecasts from the AQI history alone, as published (three seeds); we replaced a first version with all inputs after seeing its test scores, because it failed in 2026 (24 h MAE 28.44), although it was better in 2019–2020 (30.64). "
-     "We leave out SARIMA, which needs unbroken series; the AQI has long gaps at most stations.")
+     "We leave out seasonal ARIMA, which needs unbroken series; the AQI has long gaps at most stations.")
 
 para("Holdout test. The plan for July 2020 to December 2024 was published before the table was built. For each of eighteen quarters, classifiers are trained on outcomes known before the quarter starts: the latest half year; the latest full year; an older full year, which ends one year before the quarter; and all data since 2018. The first three get the same number of rows. Every fifth week of a training window is held out for early stopping. "
      "The frozen classifier is the one trained on 2015–2018, unchanged. The first hypothesis is that the older full year beats the latest half year, each with its own probability. The second is that the frozen classifier with its own probability beats a point forecast trained on the latest half year under the weekly map. Both use the Brier score at 24 h, the weekly bootstrap and Holm's correction.")
@@ -462,7 +574,7 @@ assert len(lchk) == 11 and lchk["passed"].all() and lchk["caught"].all()
 table("Table 0: Automated leakage checks. Each check is repeated with a planted leak, which it must catch. All pass.", ["Stage", "Check", "Result", "Planted leak", "Result with leak"],
       [[SHORT.get(q.stage, q.stage), n, num(q.result), l, num(q["planted result"])] for (_, q), n, l in zip(lchk.iterrows(), NM, PL)], [.8, 1.7, .55, 1.2, .7])
 lk0, lk1 = rep.loc["Complete and on time"], rep.loc["Cleaning that looks ahead (earlier tables)"]
-para(f"@T<Information audit> lists what each input may use, and @T<Automated leakage> the automated checks. The first automated check found a flaw in our own code: a stuck sensor was blanked from its first repeated hour, although this is only known a day later. We corrected it for the holdout before any score was seen. The other results for 2025–2026 keep the old cleaning; for the 2015–2018 classifier on July to December 2026 the correction leaves the Brier score at {lk0.Brier:.4f} (before: {lk1.Brier:.4f}).")
+para(f"@T<Information audit> lists what each input may use, and @T<Automated leakage> the automated checks; one uses the area under the receiver operating characteristic (ROC) curve. The first automated check found a flaw in our own code: a stuck sensor was blanked from its first repeated hour, although this is only known a day later. We corrected it for the holdout before any score was seen. The other results for 2025–2026 keep the old cleaning; for the 2015–2018 classifier on July to December 2026 the correction leaves the Brier score at {lk0.Brier:.4f} (before: {lk1.Brier:.4f}).")
 para("One gap remains. Archived readings may include later corrections, which would make a live system somewhat worse than these results. Section V-R measures the effect of late readings. The gate and calibration blocks alternate in time, so a gate block can follow a calibration block; all of them end before the test period starts.")
 para("ALGORITHM 1", AL.CENTER, 8, after=0, keep=True)
 para("Issue and update at hour t", AL.CENTER, 8, after=2, keep=True).runs[0].font.small_caps = True
@@ -575,11 +687,11 @@ gshare = shp.loc[[c for c in shp.index if c.startswith("gfs_")]].sum()
 figure("risk_shap.png", "Figure 0: SHAP values of the 24 h risk classifier with weather forecasts, July to December 2026. Each point is one forecast.")
 figure("risk_shap_groups.png", "Figure 0: Share of the total absolute SHAP value by input (%), for seasons, regions and outcomes, July to December 2026.")
 figure("risk_cases.png", "Figure 0: (a) Combined contribution of forecast mixing height and ventilation. (b) An event given a high risk, built up from the average forecast. (c) The missed event with the median stated risk among October to December events given less than 20%.")
-para(f"@F<risk_shap.png>, @F<risk_shap_groups.png> and @F<risk_cases.png> explain the risk classifier of Section 5.9. The current AQI and recent PM2.5 dominate. Weather forecasts carry {pc(gshare['all'])} of the total contribution, {pc(gshare['Monsoon'])} in the monsoon and {pc(gshare['Post-monsoon'])} after it. Low mixing heights raise the stated risk, as expected. Before hours above 300 or 400 the model leans more on the current AQI and PM2.5 and less on the weather, so it mostly extends pollution that is already high. "
+para(f"@F<risk_shap.png>, @F<risk_shap_groups.png> and @F<risk_cases.png> explain the risk classifier of Section 5.9 with SHapley Additive exPlanations (SHAP). The current AQI and recent PM2.5 dominate. Weather forecasts carry {pc(gshare['all'])} of the total contribution, {pc(gshare['Monsoon'])} in the monsoon and {pc(gshare['Post-monsoon'])} after it. Low mixing heights raise the stated risk, as expected. Before hours above 300 or 400 the model leans more on the current AQI and PM2.5 and less on the weather, so it mostly extends pollution that is already high. "
      f"The two single cases show the pattern behind misses: at {cases.station[1].split(' - ')[0]}, the AQI went from {cases.aqi_now[1]:.0f} to {cases.aqi_24h[1]:.0f} in a day while recent readings gave little sign of it, and the stated risk was {pc(cases.probability[1])}. These values describe how the model uses its inputs, not what causes pollution.")
 
 h2("5.8 Does the 2015–2018 model still work in 2026?")
-para("The Kaggle data end in 2020. For the present situation we use readings from 219 Central Pollution Control Board stations between 19 February 2025 and 24 December 2026 from OpenAQ[39], the newest available when this was written, with the AQI computed as in Section III. After removing impossible values and sensors stuck for a day or more, "
+para("The Kaggle data end in 2020. For the present situation we use readings from 219 CPCB stations between 19 February 2025 and 24 December 2026 from OpenAQ[39], the newest available when this was written, with the AQI computed as in Section III. After removing impossible values and sensors stuck for a day or more, "
      "215 stations have at least half a year of valid AQI. CO was converted from µg/m³ where its label changed.")
 para("Every model in this section uses the same inputs, computed the same way in both periods: seven pollutants, AQI history and the calendar. The frozen model is trained on 2015–2018 and never sees recent data. The retrained model uses "
      f"February 2025 to March 2026, with half of the hours drawn at random so that both training sets are of similar size ({rn['old_train']:,} and {rn['train']:,} rows). Alternate blocks of April to June 2026 serve for early stopping and "
@@ -784,7 +896,7 @@ h1("7. Conclusion")
 para("Without target leakage, AQI forecasting for India is harder than an earlier version of this work suggested, but useful skill remains one to three days ahead in most periods. Average skill is not enough for warnings: point forecasts run low above an AQI of 300, and changing the loss function only moves that error. Stated risks can fail when the season or the definition of the index changes. "
      "On an independent holdout of four and a half years, classifiers trained on full years beat one trained on the latest half year, and a model frozen since 2018 still ranked hours well. Its probabilities matched the published AQI only after weekly recalibration. For intervals, a separate online margin per AQI category kept coverage close to its target. The next step is a live trial with one classifier trained on all available years, recalibrated weekly on published values, with its plan fixed in advance.")
 h1("Data and code availability")
-para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-.", AL.LEFT)
+para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if TEMPLATE else ""), AL.LEFT)
 h1("Acknowledgment")
 para("[Authors to complete: funding, and any use of AI tools in the analysis, code and text, naming the tool and the sections, as IEEE requires.]")
 h1("References")
@@ -841,6 +953,9 @@ for c in cites:
     c.text = ", ".join(f"[{n}]" for n in sorted(order.index(k) + 1 for k in keys))
 for i, k in enumerate(order, 1):
     p = d.add_paragraph()
+    if TEMPLATE:
+        p.style = d.styles["References"]
+        unnumbered(p)
     p.alignment, f = AL.LEFT if "http" in REFS[k] else AL.JUSTIFY, p.paragraph_format
     f.left_indent, f.first_line_indent, f.space_after = Inches(.25), Inches(-.25), Pt(2)
     f.tab_stops.add_tab_stop(Inches(.25))
@@ -849,10 +964,18 @@ for i, k in enumerate(order, 1):
         t.italic, t.font.size = n % 2 == 1, Pt(8)
 for who in ("FIRST", "SECOND", "THIRD"):
     p = para(f"[{who} AUTHOR] [Short biography: degrees with institutions and years, current position, research interests, and a photograph, as the journal requires.]", AL.JUSTIFY, 8, after=6, indent=False)
-    p.paragraph_format.space_before = Pt(8 if who == "FIRST" else 0)
+    if TEMPLATE:
+        p.style = d.styles["AU_Bios"]
+    else:
+        p.paragraph_format.space_before = Pt(8 if who == "FIRST" else 0)
 d.core_properties.author = d.core_properties.last_modified_by = ""
 d.core_properties.title = "Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift"
 for z in d.settings.element.findall(qn("w:zoom")):
     z.set(qn("w:percent"), "100")
 d.save(sys.argv[1])
+if TEMPLATE:
+    extra.core_properties.author, extra.core_properties.title = "", "Supplementary Material"
+    for z in extra.settings.element.findall(qn("w:zoom")):
+        z.set(qn("w:percent"), "100")
+    extra.save(Path(sys.argv[1]).with_name(Path(sys.argv[1]).stem + "_supplement.docx"))
 print(len(order), "references")
