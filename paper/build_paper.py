@@ -8,6 +8,7 @@ The second form fills the official IEEE Access Word template, which is linked in
 import json
 import re
 import sys
+import unicodedata
 from copy import deepcopy
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH as AL, WD_TAB_ALIGNMENT as TAB
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
+
+from references_harvard import HARVARD
 
 R = Path("results")
 pt = pd.read_csv(R / "summary_point.csv").set_index(["horizon", "model"])
@@ -93,24 +96,34 @@ chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV"]
-TEMPLATE = sys.argv[2] if len(sys.argv) > 2 else None      # official IEEE Access Word template
-COL = 3.34 if TEMPLATE else 3.5                            # column width in inches
+APR = sys.argv[2:] == ["elsevier"]                         # single column, line numbers, author-year citations
+TEMPLATE = sys.argv[2] if len(sys.argv) > 2 and not APR else None      # official IEEE Access Word template
+COL = 6.5 if APR else 3.34 if TEMPLATE else 3.5            # column width in inches
+SIZES = {10: 12, 9: 12, 8.5: 10.5, 8: 10, 7.5: 9, 24: 17, 11: 12}
+pts = lambda size: Pt(SIZES.get(size, size) if APR else size)          # sizes in the text are those of the two-column layout
 d = docx.Document(TEMPLATE)
 if not TEMPLATE:
     st = d.styles["Normal"]
-    st.font.name, st.font.size = "Times New Roman", Pt(10)
+    st.font.name, st.font.size = "Times New Roman", pts(10)
     st.element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), "Times New Roman")
     st.paragraph_format.space_after, st.paragraph_format.line_spacing = Pt(0), 1.0
     for lvl in (1, 2):
         h = d.styles[f"Heading {lvl}"]
-        h.font.name, h.font.size, h.font.bold, h.font.italic = "Times New Roman", Pt(10), False, lvl == 2
-        h.font.small_caps, h.font.color.rgb = lvl == 1, RGBColor(0, 0, 0)
+        h.font.name, h.font.size, h.font.bold, h.font.italic = "Times New Roman", pts(10), APR and lvl == 1, lvl == 2
+        h.font.small_caps, h.font.color.rgb = lvl == 1 and not APR, RGBColor(0, 0, 0)
         rf = h.element.get_or_add_rPr().get_or_add_rFonts()
         for k in [k for k in rf.attrib if "Theme" in k]:
             del rf.attrib[k]
         rf.set(qn("w:hAnsi"), "Times New Roman"); rf.set(qn("w:ascii"), "Times New Roman")
         h.paragraph_format.space_before, h.paragraph_format.space_after = Pt(9 if lvl == 1 else 6), Pt(4 if lvl == 1 else 3)
-        h.paragraph_format.alignment, h.paragraph_format.keep_with_next = AL.CENTER if lvl == 1 else AL.LEFT, True
+        h.paragraph_format.alignment, h.paragraph_format.keep_with_next = AL.CENTER if lvl == 1 and not APR else AL.LEFT, True
+
+
+def no_line_number(p):
+    """For spacers and pictures; pPr children have a fixed order."""
+    pr, x = p._p.get_or_add_pPr(), OxmlElement("w:suppressLineNumbers")
+    later = [c for c in pr if c.tag in {qn(f"w:{t}") for t in ("spacing", "ind", "jc", "rPr", "tabs", "sectPr")}]
+    later[0].addprevious(x) if later else pr.append(x)
 
 
 def unnumbered(p):
@@ -168,7 +181,7 @@ def page(section, columns):
 
 
 # Moved to a separate file in the IEEE Access version, to stay clearly under the journal's 20 pages
-EXTRA = ("Test MAE for hourly", "MAE of the equal average", "Further point baselines", "Alert rules on July", "Tuned risk classifiers", "episode_example.png") if TEMPLATE else ()
+EXTRA = ("Test MAE for hourly", "MAE of the equal average", "Further point baselines", "Alert rules on July", "Tuned risk classifiers", "episode_example.png") if TEMPLATE or APR else ()
 extra = docx.Document()
 extra.styles["Normal"].font.name, extra.styles["Normal"].font.size = "Times New Roman", Pt(10)
 is_extra = lambda name: name.startswith(EXTRA) if EXTRA else False
@@ -183,12 +196,16 @@ def number(kind, key):
     name = names[hits[0] - 1]
     n = 1 + sum(is_extra(x) == is_extra(name) for x in names[:hits[0] - 1])
     word = "Table" if kind == "T" else "Fig."
-    return f"{word} S{n}" if is_extra(name) else f"{word} {ROMAN[n] if kind == 'T' else n}"
+    return f"{word} S{n}" if is_extra(name) else f"{word} {ROMAN[n] if kind == 'T' and not APR else n}"
 
 
 def ieee(text):
     """Section 4.4 -> Section IV-D; @T<caption start> and @F<file name> -> Table and Fig. numbers."""
     text = re.sub(r"@([TF])<([^>]+)>", lambda m: number(m[1], m[2]), text)
+    if APR:
+        text = re.sub(r"\b(I|II|III|IV|V)-([A-R])\b", lambda m: f"{ROMAN.index(m[1])}.{ord(m[2]) - 64}", text)
+        text = re.sub(r"\bV-\s*([A-R])\b", lambda m: f"5.{ord(m[1]) - 64}", text)
+        return text.replace("Table I lists", "Table 1 lists").replace("Section III", "Section 3")
     roman = lambda m: f"{ROMAN[int(m[1])]}-{chr(64 + int(m[2]))}"
     return re.sub(r"Sections? \d\.\d( and \d\.\d)?", lambda m: re.sub(r"(\d)\.(\d)", roman, m[0]), text)
 
@@ -199,6 +216,9 @@ def para(text, align=AL.JUSTIFY, size=10, bold=False, after=4, keep=False, inden
     p.alignment = align
     f = p.paragraph_format
     f.space_after, f.keep_with_next = Pt(after), keep
+    if APR and size in (9, 10) and d is not extra:
+        f.line_spacing = 1.5
+        p.alignment = AL.LEFT if align == AL.JUSTIFY else align
     if TEMPLATE and size == 10:
         p.style, f.space_after = d.styles["PARA" if after_heading[0] else "PARA_Indent"], Pt(0)
         after_heading[0] = False
@@ -207,7 +227,7 @@ def para(text, align=AL.JUSTIFY, size=10, bold=False, after=4, keep=False, inden
     for part in re.split(r"(\[[\d,]+\])", ieee(text)):
         if part:
             t = p.add_run(part)
-            t.font.size, t.bold = Pt(size), bold
+            t.font.size, t.bold = pts(size), bold
             if re.fullmatch(r"\[[\d,]+\]", part):
                 cites.append(t)
                 before = p.runs[-2] if len(p.runs) > 1 else None
@@ -228,7 +248,7 @@ def eq(text):
     f.tab_stops.add_tab_stop(Inches(COL), TAB.RIGHT)
     for t, slanted in (("\t" + text, True), (f"\t({next(_eq)})", False)):
         t = p.add_run(t)
-        t.italic, t.font.size = slanted, Pt(9 if TEMPLATE and len(text) > 55 else 10)
+        t.italic, t.font.size = slanted, Pt(9) if TEMPLATE and len(text) > 55 else pts(10)
 
 
 _tables, _figures, _extra_tables, _extra_figures = (iter(range(1, 99)) for _ in range(4))
@@ -252,9 +272,14 @@ def in_extra(draw):
 def table(caption, head, rows, widths):
     """Caption above in small capitals; anything after its first sentence becomes a note below."""
     title, _, note = re.sub(r"^Table \d+: ", "", caption).partition(". ")
-    p = para("TABLE " + (f"S{next(_extra_tables)}" if d is extra else ROMAN[next(_tables)]), AL.CENTER, 8, after=0, keep=True)
-    p.paragraph_format.space_before = Pt(8)
-    para(title.rstrip("."), AL.CENTER, 8, after=3, keep=True).runs[0].font.small_caps = True
+    if APR:
+        p = para("Table " + (f"S{next(_extra_tables)}" if d is extra else str(next(_tables))), AL.LEFT, 8, bold=True, after=0, keep=True)
+        p.paragraph_format.space_before = Pt(10)
+        para(title.rstrip(".") + ".", AL.LEFT, 8, after=3, keep=True)
+    else:
+        p = para("TABLE " + (f"S{next(_extra_tables)}" if d is extra else ROMAN[next(_tables)]), AL.CENTER, 8, after=0, keep=True)
+        p.paragraph_format.space_before = Pt(8)
+        para(title.rstrip("."), AL.CENTER, 8, after=3, keep=True).runs[0].font.small_caps = True
     t = d.add_table(rows=1 + len(rows), cols=len(head))
     t.alignment, t.autofit = 1, False
     m = OxmlElement("w:tblCellMar")
@@ -264,7 +289,7 @@ def table(caption, head, rows, widths):
         m.append(x)
     t._tbl.tblPr.find(qn("w:tblLook")).addprevious(m)
     widths = [w * (COL - .02) / sum(widths) for w in widths]
-    wide = lambda w: .05 + sum(.075 if c.isupper() or c in "mw%&" else .034 if c in "iltjfr.,:-()1" else .054 for c in w)
+    wide = lambda w: (1.2 if APR else 1) * (.05 + sum(.075 if c.isupper() or c in "mw%&" else .034 if c in "iltjfr.,:-()1" else .054 for c in w))
     least = [max(wide(w) for row in [head, *rows] for w in str(row[j]).split() or [""]) for j in range(len(head))]      # no break inside a word
     short = sum(max(0, a - w) for a, w in zip(least, widths))
     room = sum(max(0, w - a) for a, w in zip(least, widths))
@@ -283,8 +308,8 @@ def table(caption, head, rows, widths):
             q.alignment = AL.LEFT if j == 0 else AL.CENTER
             q.paragraph_format.space_after = Pt(1)
             q.paragraph_format.keep_with_next = i < len(rows) or bool(note)
-            u = q.add_run(str(v))
-            u.font.size, u.bold = Pt(7.5), i == 0
+            u = q.add_run(ieee(str(v)))
+            u.font.size, u.bold = pts(7.5), i == 0
             b = OxmlElement("w:tcBorders")
             for side in (["top", "bottom"] if i == 0 else ["bottom"] if i == len(rows) else []):
                 x = OxmlElement(f"w:{side}")
@@ -295,17 +320,19 @@ def table(caption, head, rows, widths):
     para(note, AL.LEFT, 7.5 if note else 4, after=8 if note else 2).paragraph_format.space_before = Pt(2)
     if not note:
         d.paragraphs[-1].paragraph_format.line_spacing = Pt(6)
+        no_line_number(d.paragraphs[-1])
 
 
 @in_extra
 def figure(name, caption, width=COL):
     p = d.add_paragraph()
     p.alignment, p.paragraph_format.keep_with_next, p.paragraph_format.space_before = AL.CENTER, True, Pt(6)
-    p.add_run().add_picture(str(R / "figures" / name), width=Inches(COL - .03))
+    no_line_number(p)
+    p.add_run().add_picture(str(R / "figures" / name), width=Inches(4.3 if APR else COL - .03))
     text = re.sub(r"^Figure \d+: ", "", caption)
     p._p.xpath(".//wp:docPr")[0].set("descr", text)
     if d is extra:
-        para(f"FIGURE S{next(_extra_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
+        para(f"{'Fig.' if APR else 'FIGURE'} S{next(_extra_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
     elif TEMPLATE:
         c = unnumbered(d.add_paragraph(style="Fig Caption"))
         c.add_run(f"FIGURE {next(_figures)}.  {text}")
@@ -325,13 +352,17 @@ def h1(t):
         p = unnumbered(d.add_paragraph((f"{ROMAN[int(m[1])]}. {m[2]}" if m else t).upper(), style="H1"))
         p.paragraph_format.keep_with_next = True
         return
-    d.add_heading(f"{ROMAN[int(m[1])]}. {m[2]}" if m else t, 1)
+    _sub["chapter"] = m[1] if m else ""
+    d.add_heading(t if APR else f"{ROMAN[int(m[1])]}. {m[2]}" if m else t, 1)
 
 
 def h2(t):
     _sub["n"] += 1
     words = re.sub(r"^\d\.\w ", "", t).split()
     small = {"a", "and", "for", "in", "of", "the", "to", "was", "with", "not", "by"}
+    if APR:
+        d.add_heading(f"{_sub['chapter']}.{_sub['n']}. {' '.join(words)}", 2)
+        return
     if TEMPLATE:
         after_heading[0] = True
         p = unnumbered(d.add_paragraph(f"{chr(64 + _sub['n'])}. {' '.join(words).upper()}", style="H2_Cont"))
@@ -339,7 +370,7 @@ def h2(t):
         return
     d.add_heading(f"{chr(64 + _sub['n'])}. " + " ".join(w if w in small and i else w[0].upper() + w[1:] for i, w in enumerate(words)), 2)
 
-if TEMPLATE:
+if TEMPLATE or APR:
     extra.add_paragraph().add_run("Supplementary Material").bold = True
     extra.add_paragraph("Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift: High-Pollution Risk Assessment in India. The tables and the figure are discussed in the main article, which also defines all terms.")
 
@@ -352,6 +383,22 @@ if TEMPLATE:
     for t, style in (("Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.", "DOP"), ("Digital Object Identifier 10.1109/ACCESS.XXXX.Doi Number", "DOI"), (TITLE, "Paper Title"), (NAMES, "AU"),
                      (PLACES[0], "PI_No Space"), (PLACES[1], "PI_No Space"), (CONTACT, "PI_No Space"), ("[Funding statement: “This work was supported in part by ... under Grant ...”, or delete this line.]", "PI")):
         d.add_paragraph(t, style=style)
+elif APR:
+    page(d.sections[0], 1)
+    d.sections[0].left_margin = d.sections[0].right_margin = d.sections[0].top_margin = Inches(1)
+    para(TITLE, AL.LEFT, 24, bold=True, after=12)
+    para(NAMES.replace("¹", "ᵃ").replace("²", "ᵇ"), AL.LEFT, 11, after=6)
+    for t in PLACES:
+        para(t.replace("¹", "ᵃ ").replace("²", "ᵇ "), AL.LEFT, 8, after=0)
+    para(CONTACT, AL.LEFT, 8, after=12)
+    n = OxmlElement("w:lnNumType")
+    n.set(qn("w:countBy"), "1"); n.set(qn("w:restart"), "continuous")
+    d.sections[0]._sectPr.find(qn("w:cols")).addprevious(n)
+    foot = d.sections[0].footer.paragraphs[0]
+    foot.alignment = AL.CENTER
+    n = OxmlElement("w:fldSimple")
+    n.set(qn("w:instr"), " PAGE ")
+    foot._p.append(n)
 else:
     para(TITLE, AL.CENTER, 24, after=10)
     page(d.sections[0], 1)
@@ -370,10 +417,16 @@ pF, pFw, pPw = (ho.loc[(PA, 300, *k)] for k in ((FR, "own"), (FR, "weekly, publi
 abst = para(f"Air pollution warnings need probabilities that stay reliable when seasons, years and even the definition of the index change. We study forecasts of the Indian Air Quality Index (AQI) up to 72 h ahead, using only information available at each forecast time. An audit shows that an earlier hybrid "
           f"owed its R² of {leak(True, 'random'):.2f} to a leaked input; without it R² is {leak(False, 'chronological'):.2f} on later dates. A leakage-free hybrid lowers 24 h error by {pc(pt.loc[(24, A), 'skill_vs_persistence'])} against persistence, but is {-e24.bias:.0f} points too low above an AQI of 300 (Very Poor or Severe), so we forecast the risk of exceeding 300. "
           f"A variant chosen on 2026 data failed a planned test on another winter, because its training data held no full winter. That suggested two hypotheses, which we fixed in advance and tested on {hA.hours / 1e6:.1f} million forecasts from July 2020 to December 2024 that the project had never used. Both hold: a classifier trained on an older full year beats one trained on the latest half year "
-          f"(Brier score {hC.brier:.4f} against {hA.brier:.4f}), and one frozen since 2018 beats a recent point forecast with weekly recalibration ({hF.brier:.4f} against {hPA.brier:.4f}). The published hourly AQI, however, averages hourly sub-indices and exceeds 300 less often than the written rule. Against it the frozen probabilities are too high ({pF.brier:.4f}) until they are recalibrated weekly on published values ({pFw.brier:.4f}). "
+          f"(Brier score {hC.brier:.4f} against {hA.brier:.4f}), and one frozen since 2018 beats a recent point forecast with weekly recalibration ({hF.brier:.4f} against {hPA.brier:.4f}), though it only matches one trained on all years since 2018. The published hourly AQI, however, averages hourly sub-indices and exceeds 300 less often than the written rule. Against it the frozen probabilities are too high ({pF.brier:.4f}) until they are recalibrated weekly on published values ({pFw.brier:.4f}). "
           "We therefore recommend training on full years and recalibrating weekly. False alarms remain frequent.", size=9, bold=True, after=4)
-kw = para("Air quality index, calibration, conformal prediction, data leakage, distribution shift, early warning, probabilistic forecasting", size=9, bold=True, after=6)
+kw = para("Air quality index, conformal prediction, data leakage, distribution shift, early warning, probabilistic forecasting" if APR else
+          "Air quality index, calibration, conformal prediction, data leakage, distribution shift, early warning, probabilistic forecasting", size=9, bold=True, after=6)
 for p, word, style in ((abst, "Abstract", "Abstract"), (kw, "Index Terms", "IT")):
+    if APR:
+        p.runs[0].bold, p.paragraph_format.first_line_indent = False, Inches(0)
+        x = p.insert_paragraph_before().add_run("Keywords" if word == "Index Terms" else word)
+        x.bold = True
+        continue
     lead, x = p.runs[0], p.add_run(word.upper() + " " if TEMPLATE else word + "—")
     if TEMPLATE:
         p.style, p.paragraph_format.space_after, p.paragraph_format.first_line_indent = d.styles[style], None, None
@@ -397,7 +450,7 @@ para("High accuracy is only useful if it survives deployment. Two common design 
 para("A third problem is less often discussed. Average accuracy says little about the hours that harm people, and a warning is only useful if its stated probability can be believed in a new season or a new year. We use “high pollution” for an AQI above 300, which joins the official "
      "categories Very Poor (301–400) and Severe (above 400)[40]. Table I lists the questions of this paper and where they are answered.")
 table("Table 0: Research questions and answers.", ["Question", "Test", "Answer"],
-      [["1. How much reported skill is leakage?", "Rebuilt experiment (V-A)", "Most of it"],
+      [["1. How much reported skill is leakage?", "Rebuilt experiment (V-A)", "R² falls from 0.95 to 0.56 on later dates"],
        ["2. How far does honest skill reach?", "Two later periods, up to 72 h (V-B, V-H)", "Moderate, at every horizon"],
        ["3. Can a risk classifier beat the point forecast?", "Planned, two periods (V-I)", "In one of two"],
        ["4. Does the best variant hold in an unscored winter?", "Planned (V-L)", "No"],
@@ -795,7 +848,7 @@ wfix, wrol, wcor = (W24.loc[(300, GFS, k)] for k in (WF, RO, WR))
 para(f"The planned hypothesis is rejected (@T<Winter test>, @F<winter_weekly.png>): the selected procedure is clearly worse than the hybrid ({ivt(wo['diff'], wo.low95, wo.high95)}). The decomposition shows why. Its resolution, {b4(wo.resolution)}, equals the hybrid's, {b4(wh.resolution)}, so it separates risky from safe hours as well. Its reliability term is {b4(wo.reliability)} against {b4(wh.reliability)}. "
      f"It stated a mean risk of {pc(wo.mean_prob)} when {pc(wo.event_rate)} of hours were above 300. In its training months only 2.7% were.")
 figure("winter_weekly.png", "Figure 0: Weekly mean of the stated risk and the observed share of hours above 300 in the winter test (first seed).")
-para(f"The base-rate condition of Section 4.9 explains most of this. Correcting for the true winter rate lowers the Brier score from {b4(wo.brier)} to {b4(wcor.brier)}. The rest, compared with {b4(wrol.brier)} under the weekly map, comes from inputs whose meaning also changed. The weekly map needs no knowledge of the coming season and brings the classifier level with the hybrid "
+para(f"The base-rate condition of Section 4.9 explains most of this. Correcting for the true winter rate lowers the Brier score from {b4(wo.brier)} to {b4(wcor.brier)}. The rest, compared with {b4(wrol.brier)} under the weekly map, may come from inputs whose relation to the outcome also changed. The weekly map needs no knowledge of the coming season and brings the classifier level with the hybrid "
      f"({ivt(wrol['diff'], wrol.low95, wrol.high95)}). The fixed map from August and September harms the hybrid most: {b4(W24.loc[(300, CUR, WF), 'brier'])}.")
 osec, o26 = W24.loc[(300, OLDC, WO)], unc["2026"].loc[(OLDC, OWN)]
 para(f"The classifier trained on 2015–2018 behaves differently. Seven years old, on partly different stations, it needs no recalibration for this outcome: its reliability term is {b4(wold.reliability)}. The planned secondary comparison, with the point forecast trained on the same years, favours it narrowly ({ivt(osec['diff'], osec.low95, osec.high95)}). Two comparisons that were not planned point the same way: "
@@ -901,10 +954,20 @@ para("Several limits remain. Neither dataset has traffic or emission variables, 
 h1("7. Conclusion")
 para("Without target leakage, AQI forecasting for India is harder than an earlier version of this work suggested, but useful skill remains one to three days ahead in most periods. Average skill is not enough for warnings: point forecasts run low above an AQI of 300, and changing the loss function only moves that error. Stated risks can fail when the season or the definition of the index changes. "
      "On an independent holdout of four and a half years, classifiers trained on full years beat one trained on the latest half year, and a model frozen since 2018 still ranked hours well. Its probabilities matched the published AQI only after weekly recalibration. For intervals, a separate online margin per AQI category kept coverage close to its target. The next step is a live trial with one classifier trained on all available years, recalibrated weekly on published values, with its plan fixed in advance.")
-h1("Data and code availability")
-para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if TEMPLATE else ""), AL.LEFT)
-h1("Acknowledgment")
-para("[Authors to complete: funding, and any use of AI tools in the analysis, code and text, naming the tool and the sections, as IEEE requires.]")
+h1("Data availability" if APR else "Data and code availability")
+para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if TEMPLATE or APR else ""), AL.LEFT)
+if APR:
+    for head, text in (
+            ("CRediT authorship contribution statement", "[First author]: [Conceptualization, Methodology, Software, Writing – original draft]. [Second author]: [roles]. [Third author]: [Supervision, Writing – review & editing]. [Authors to complete with the roles that apply.]"),
+            ("Declaration of competing interest", "[Authors to confirm or change: The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.]"),
+            ("Funding", "[Name the funder and grant number, or state: This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.]"),
+            ("Acknowledgements", "[People or institutions to thank, or delete this section.]"),
+            ("Declaration of generative AI and AI-assisted technologies in the manuscript preparation process", "During the preparation of this work, the author(s) used Claude (Anthropic) in order to [state every use, for example: write and run analysis code, draft and edit the text, prepare figures, and collect and format references]. [Authors to confirm after checking the work: The author(s) reviewed and edited the content as needed and take full responsibility for the content of the published article.]")):
+        h1(head)
+        para(text)
+else:
+    h1("Acknowledgment")
+    para("[Authors to complete: funding, and any use of AI tools in the analysis, code and text, naming the tool and the sections, as IEEE requires.]")
 h1("References")
 REFS = {
     1: "N. Sarkar, R. Gupta, P. K. Keserwani, and M. C. Govil, “Air quality index prediction using an effective hybrid deep learning model,” *Environ. Pollut.*, vol. 315, 2022, Art. no. 120404.",
@@ -952,34 +1015,59 @@ REFS = {
     56: "Vonter, “india-cpcb-aqi: Hourly air quality data of the Central Pollution Control Board, India,” GitHub, Open Database License. [Online]. Available: https://github.com/Vonter/india-cpcb-aqi. Accessed: Dec. 28, 2026.",
     46: "National Oceanic and Atmospheric Administration, “NOAA Global Forecast System (GFS).” [Online]. Available: https://registry.opendata.aws/noaa-gfs-bdp-pds/. Accessed: Dec. 28, 2026.",
 }
-order = []
-for c in cites:
-    keys = [int(k) for k in c.text.strip("[]").split(",")]
-    order += [k for k in keys if k not in order]
-    c.text = ", ".join(f"[{n}]" for n in sorted(order.index(k) + 1 for k in keys))
-for i, k in enumerate(order, 1):
-    p = d.add_paragraph()
-    if TEMPLATE:
-        p.style = d.styles["References"]
-        unnumbered(p)
-    p.alignment, f = AL.LEFT if "http" in REFS[k] else AL.JUSTIFY, p.paragraph_format
-    f.left_indent, f.first_line_indent, f.space_after = Inches(.25), Inches(-.25), Pt(2)
-    f.tab_stops.add_tab_stop(Inches(.25))
-    for n, part in enumerate(re.split(r"\*", f"[{i}]\t{REFS[k]}")):
-        t = p.add_run(part)
-        t.italic, t.font.size = n % 2 == 1, Pt(8)
-for who in ("FIRST", "SECOND", "THIRD"):
-    p = para(f"[{who} AUTHOR] [Short biography: degrees with institutions and years, current position, research interests, and a photograph, as the journal requires.]", AL.JUSTIFY, 8, after=6, indent=False)
-    if TEMPLATE:
-        p.style = d.styles["AU_Bios"]
-    else:
-        p.paragraph_format.space_before = Pt(8 if who == "FIRST" else 0)
+if APR:
+    order = sorted({int(k) for c in cites for k in c.text.strip("[]").split(",")}, key=lambda k: unicodedata.normalize("NFKD", HARVARD[k][1]).encode("ascii", "ignore").lower())
+    for c in cites:
+        c.text = "(" + "; ".join(sorted(HARVARD[int(k)][0] for k in c.text.strip("[]").split(","))) + ")"
+    for k in order:
+        p = para(HARVARD[k][1], AL.LEFT, 8.5, after=4, indent=False)
+        p.paragraph_format.left_indent, p.paragraph_format.first_line_indent = Inches(.3), Inches(-.3)
+else:
+    order = []
+    for c in cites:
+        keys = [int(k) for k in c.text.strip("[]").split(",")]
+        order += [k for k in keys if k not in order]
+        c.text = ", ".join(f"[{n}]" for n in sorted(order.index(k) + 1 for k in keys))
+    for i, k in enumerate(order, 1):
+        p = d.add_paragraph()
+        if TEMPLATE:
+            p.style = d.styles["References"]
+            unnumbered(p)
+        p.alignment, f = AL.LEFT if "http" in REFS[k] else AL.JUSTIFY, p.paragraph_format
+        f.left_indent, f.first_line_indent, f.space_after = Inches(.25), Inches(-.25), Pt(2)
+        f.tab_stops.add_tab_stop(Inches(.25))
+        for n, part in enumerate(re.split(r"\*", f"[{i}]\t{REFS[k]}")):
+            t = p.add_run(part)
+            t.italic, t.font.size = n % 2 == 1, Pt(8)
+    for who in ("FIRST", "SECOND", "THIRD"):
+        p = para(f"[{who} AUTHOR] [Short biography: degrees with institutions and years, current position, research interests, and a photograph, as the journal requires.]", AL.JUSTIFY, 8, after=6, indent=False)
+        if TEMPLATE:
+            p.style = d.styles["AU_Bios"]
+        else:
+            p.paragraph_format.space_before = Pt(8 if who == "FIRST" else 0)
 d.core_properties.author = d.core_properties.last_modified_by = ""
 d.core_properties.title = "Leakage-Aware Probabilistic Air Quality Forecasting under Temporal Distribution Shift"
 for z in d.settings.element.findall(qn("w:zoom")):
     z.set(qn("w:percent"), "100")
 d.save(sys.argv[1])
-if TEMPLATE:
+if APR:
+    lines = ("Hybrid forecasts cut 24 h error by 11% but run 32 points low above an AQI of 300",
+             "One leaked input had raised R² to 0.95; on later dates the honest value is 0.56",
+             "Risk models trained on full years beat one trained on the latest half year",
+             "The published hourly AQI exceeds 300 less often than the written rule implies",
+             "Weekly recalibration on published values restored reliable warning probabilities")
+    assert all(len(x) <= 85 for x in lines), [len(x) for x in lines]
+    assert "11%" in abst.text and "32 points" in abst.text and "0.95" in abst.text and "0.56" in abst.text
+    hl = docx.Document()
+    hl.styles["Normal"].font.name, hl.styles["Normal"].font.size = "Times New Roman", Pt(12)
+    hl.add_paragraph().add_run("Highlights").bold = True
+    for x in lines:
+        hl.add_paragraph(x, style="List Bullet")
+    hl.core_properties.author, hl.core_properties.title = "", "Highlights"
+    for z in hl.settings.element.findall(qn("w:zoom")):
+        z.set(qn("w:percent"), "100")
+    hl.save(Path(sys.argv[1]).with_name(Path(sys.argv[1]).stem + "_highlights.docx"))
+if TEMPLATE or APR:
     extra.core_properties.author, extra.core_properties.title = "", "Supplementary Material"
     for z in extra.settings.element.findall(qn("w:zoom")):
         z.set(qn("w:percent"), "100")
