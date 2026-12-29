@@ -115,7 +115,7 @@ def run(job, part, parts, quarters=None):
         meta, X = load(h, job == "final")
         P, Y, T = meta[f"p{h}"].to_numpy("float64"), meta[f"y{h}"].to_numpy("float64"), meta["Datetime"]
         e, ey, has, hasy = (P > LIMIT).astype(float), (Y > LIMIT).astype(float), np.isfinite(P), np.isfinite(Y)
-        per, area, sid = T.dt.to_period("Q"), region(meta["State"]).to_numpy(), meta["StationId"].to_numpy()
+        per, area, sid = T.dt.to_period("Q"), region(meta["State"]).to_numpy(), pd.factorize(meta["StationId"])[0]
         print(f"loaded {len(meta):,} rows, {X.shape[1]} inputs, {time.time() - t0:.0f}s", flush=True)
         for k, q in list(enumerate(Q))[part::parts]:
             if quarters and str(q) not in quarters:

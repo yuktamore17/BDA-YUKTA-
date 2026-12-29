@@ -1,6 +1,7 @@
 """Checks of the CPCB archive that the third review asked for.
 
     python scripts/42_data_checks.py --part archive      # clock, target alignment, duplicates, 3-hour sampling
+    python scripts/42_data_checks.py --part definition   # published against computed AQI
     python scripts/42_data_checks.py --part radius       # neighbourhoods of 100 to 500 km for the 2026 classifier
 """
 import argparse
@@ -70,6 +71,18 @@ def archive(every=12):
     print(json.dumps(out, indent=1))
 
 
+def definition():
+    """Published against computed AQI on the same station-hours, 2018 to November 2026."""
+    M = importlib.import_module("24_aqi_checks")
+    t = pd.concat([pd.read_parquet(f"data/published_{k}.parquet", columns=["StationId", "Datetime", "pub", "aqi"]) for k in ("dev", "final")]).dropna().rename(columns={"aqi": "calc"})
+    out = M.compare(t, "results/aqi_agreement_matrix_all.csv")
+    out["stations"], out["above 300, computed over published"] = int(t["StationId"].nunique()), float((t["calc"] > 300).sum() / (t["pub"] > 300).sum())
+    y = t["Datetime"].dt.year
+    out["computed over published, by year"] = {int(k): round(float((g["calc"] > 300).sum() / (g["pub"] > 300).sum()), 2) for k, g in t.groupby(y)}
+    json.dump(out, open("results/definition_all.json", "w"), indent=1, default=float)
+    print(json.dumps(out, indent=1, default=float))
+
+
 def radius(h=24):
     M = importlib.import_module("19_severe")
     from aqi.severe import calibrate, gfs_windows, region_shares, week_bootstrap
@@ -95,5 +108,5 @@ def radius(h=24):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", choices=("archive", "radius"), required=True)
-    {"archive": archive, "radius": radius}[ap.parse_args().part]()
+    ap.add_argument("--part", choices=("archive", "definition", "radius"), required=True)
+    {"archive": archive, "definition": definition, "radius": radius}[ap.parse_args().part]()

@@ -124,7 +124,7 @@ def table(P, e, B, pairs, i=None):
     for a, b in pairs:
         if a in sq and b in sq:
             x = B.mean(sq[a] - sq[b], i)
-            D.append({"A": a[0], "A map": a[1], "B": b[0], "B map": b[1], "diff": x[0], "low95": x[1], "high95": x[2], "p": x[3], "relative": x[0] / sq[b].mean()})
+            D.append({"A": a[0], "A map": a[1], "B": b[0], "B map": b[1], "diff": x[0], "low95": x[1], "high95": x[2], "p": x[3], "relative": x[0] / (sq[b] if i is None else sq[b][i]).mean()})
     return R.reset_index(), pd.DataFrame(D), sq
 
 
