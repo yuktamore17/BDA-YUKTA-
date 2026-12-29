@@ -96,10 +96,11 @@ chg = lambda h: f"{on[h]['test_MAE']['Online hybrid'] - on[h]['test_MAE'][A]:+.2
 pc = lambda v, d=0: f"{100 * v:.{d}f}%"
 
 ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV"]
-APR = sys.argv[2:] == ["elsevier"]                         # single column, line numbers, author-year citations
+SIMPLE = sys.argv[2:] == ["simple"]                        # plain single-column article, numbered citations, nothing moved to a supplement
+APR = SIMPLE or sys.argv[2:] == ["elsevier"]               # single column; "elsevier" adds line numbers and author-year citations
 TEMPLATE = sys.argv[2] if len(sys.argv) > 2 and not APR else None      # official IEEE Access Word template
 COL = 6.5 if APR else 3.34 if TEMPLATE else 3.5            # column width in inches
-SIZES = {10: 12, 9: 12, 8.5: 10.5, 8: 10, 7.5: 9, 24: 17, 11: 12}
+SIZES = {10: 11, 9: 10, 8: 10, 7.5: 9, 24: 17, 11: 12} if SIMPLE else {10: 12, 9: 12, 8.5: 10.5, 8: 10, 7.5: 9, 24: 17, 11: 12}
 pts = lambda size: Pt(SIZES.get(size, size) if APR else size)          # sizes in the text are those of the two-column layout
 d = docx.Document(TEMPLATE)
 if not TEMPLATE:
@@ -181,7 +182,7 @@ def page(section, columns):
 
 
 # Moved to a separate file in the IEEE Access version, to stay clearly under the journal's 20 pages
-EXTRA = ("Test MAE for hourly", "MAE of the equal average", "Further point baselines", "Alert rules on July", "Tuned risk classifiers", "episode_example.png") if TEMPLATE or APR else ()
+EXTRA = ("Test MAE for hourly", "MAE of the equal average", "Further point baselines", "Alert rules on July", "Tuned risk classifiers", "episode_example.png") if (TEMPLATE or APR) and not SIMPLE else ()
 extra = docx.Document()
 extra.styles["Normal"].font.name, extra.styles["Normal"].font.size = "Times New Roman", Pt(10)
 is_extra = lambda name: name.startswith(EXTRA) if EXTRA else False
@@ -216,7 +217,7 @@ def para(text, align=AL.JUSTIFY, size=10, bold=False, after=4, keep=False, inden
     p.alignment = align
     f = p.paragraph_format
     f.space_after, f.keep_with_next = Pt(after), keep
-    if APR and size in (9, 10) and d is not extra:
+    if APR and not SIMPLE and size in (9, 10) and d is not extra:
         f.line_spacing = 1.5
         p.alignment = AL.LEFT if align == AL.JUSTIFY else align
     if TEMPLATE and size == 10:
@@ -272,7 +273,10 @@ def in_extra(draw):
 def table(caption, head, rows, widths):
     """Caption above in small capitals; anything after its first sentence becomes a note below."""
     title, _, note = re.sub(r"^Table \d+: ", "", caption).partition(". ")
-    if APR:
+    if SIMPLE:
+        p = para(f"Table {next(_tables)}: {title.rstrip('.')}.", AL.CENTER, 8, after=4, keep=True)
+        p.paragraph_format.space_before = Pt(10)
+    elif APR:
         p = para("Table " + (f"S{next(_extra_tables)}" if d is extra else str(next(_tables))), AL.LEFT, 8, bold=True, after=0, keep=True)
         p.paragraph_format.space_before = Pt(10)
         para(title.rstrip(".") + ".", AL.LEFT, 8, after=3, keep=True)
@@ -317,7 +321,7 @@ def table(caption, head, rows, widths):
                     x.set(qn(f"w:{k}"), z)
                 b.append(x)
             c._tc.get_or_add_tcPr().append(b)
-    para(note, AL.LEFT, 7.5 if note else 4, after=8 if note else 2).paragraph_format.space_before = Pt(2)
+    para(note, AL.CENTER if SIMPLE and len(note) < 110 else AL.LEFT, 7.5 if note else 4, after=8 if note else 2).paragraph_format.space_before = Pt(2)
     if not note:
         d.paragraphs[-1].paragraph_format.line_spacing = Pt(6)
         no_line_number(d.paragraphs[-1])
@@ -338,7 +342,7 @@ def figure(name, caption, width=COL):
         c.add_run(f"FIGURE {next(_figures)}.  {text}")
         c.paragraph_format.space_after = Pt(8)
     else:
-        para(f"Fig. {next(_figures)}.  {text}", AL.JUSTIFY, 8, after=8, indent=False)
+        para(f"Figure {next(_figures)}: {text}" if SIMPLE else f"Fig. {next(_figures)}.  {text}", AL.CENTER if SIMPLE and len(text) < 110 else AL.JUSTIFY, 8, after=8, indent=False)
 
 
 _sub = {"n": 0}
@@ -386,14 +390,16 @@ if TEMPLATE:
 elif APR:
     page(d.sections[0], 1)
     d.sections[0].left_margin = d.sections[0].right_margin = d.sections[0].top_margin = Inches(1)
-    para(TITLE, AL.LEFT, 24, bold=True, after=12)
-    para(NAMES.replace("¹", "ᵃ").replace("²", "ᵇ"), AL.LEFT, 11, after=6)
+    side = AL.CENTER if SIMPLE else AL.LEFT
+    para(TITLE, side, 24, bold=not SIMPLE, after=12)
+    para(NAMES.replace("¹", "ᵃ").replace("²", "ᵇ"), side, 11, after=6)
     for t in PLACES:
-        para(t.replace("¹", "ᵃ ").replace("²", "ᵇ "), AL.LEFT, 8, after=0)
-    para(CONTACT, AL.LEFT, 8, after=12)
+        para(t.replace("¹", "ᵃ ").replace("²", "ᵇ "), side, 8, after=0)
+    para(CONTACT, side, 8, after=12)
     n = OxmlElement("w:lnNumType")
     n.set(qn("w:countBy"), "1"); n.set(qn("w:restart"), "continuous")
-    d.sections[0]._sectPr.find(qn("w:cols")).addprevious(n)
+    if not SIMPLE:
+        d.sections[0]._sectPr.find(qn("w:cols")).addprevious(n)
     foot = d.sections[0].footer.paragraphs[0]
     foot.alignment = AL.CENTER
     n = OxmlElement("w:fldSimple")
@@ -955,7 +961,7 @@ h1("7. Conclusion")
 para("Without target leakage, AQI forecasting for India is harder than an earlier version of this work suggested, but useful skill remains one to three days ahead in most periods. Average skill is not enough for warnings: point forecasts run low above an AQI of 300, and changing the loss function only moves that error. Stated risks can fail when the season or the definition of the index changes. "
      "On an independent holdout of four and a half years, classifiers trained on full years beat one trained on the latest half year, and a model frozen since 2018 still ranked hours well. Its probabilities matched the published AQI only after weekly recalibration. For intervals, a separate online margin per AQI category kept coverage close to its target. The next step is a live trial with one classifier trained on all available years, recalibrated weekly on published values, with its plan fixed in advance.")
 h1("Data availability" if APR else "Data and code availability")
-para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if TEMPLATE or APR else ""), AL.LEFT)
+para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if EXTRA else ""), AL.LEFT)
 if APR:
     for head, text in (
             ("CRediT authorship contribution statement", "[First author]: [Conceptualization, Methodology, Software, Writing – original draft]. [Second author]: [roles]. [Third author]: [Supervision, Writing – review & editing]. [Authors to complete with the roles that apply.]"),
@@ -978,7 +984,7 @@ REFS = {
     7: "I. E. Agbehadji and I. C. Obagbuwa, “Systematic review of machine learning and deep learning techniques for spatiotemporal air quality prediction,” *Atmosphere*, vol. 15, no. 11, 2024, Art. no. 1352.",
     9: "X. Wu, X. Gu, and K. W. See, “ADNNet: Attention-based deep neural network for air quality index prediction,” *Expert Syst. Appl.*, 2024, doi: 10.1016/j.eswa.2024.125128.",
     10: "Z. Zhang, S. Zhang, C. Chen, and J. Yuan, “A systematic survey of air quality prediction based on deep learning,” *Alexandria Eng. J.*, vol. 93, pp. 128–141, 2024.",
-    12: "A. A. M. Ahmed *et al.*, “An advanced deep learning predictive model for air quality index forecasting with remote satellite-derived hydro-climatological variables,” *Sci. Total Environ.*, 2024.",
+    12: "A. A. M. Ahmed *et al.*, “An advanced deep learning predictive model for air quality index forecasting with remote satellite-derived hydro-climatological variables,” *Sci. Total Environ.*, vol. 906, 2024, Art. no. 167234.",
     13: "A. Barthwal and A. K. Goel, “Advancing air quality prediction models in urban India: A deep learning approach integrating DCNN and LSTM architectures for AQI time-series classification,” *Model. Earth Syst. Environ.*, vol. 10, pp. 2935–2955, 2024.",
     14: "A. M. Soe, S. S. M. Than, and A. H. Maw, “Analysis of air quality index using Apache Spark framework,” in *Proc. 5th Int. Conf. Adv. Inf. Technol. (ICAIT)*, 2024, doi: 10.1109/ICAIT65209.2024.10754911.",
     20: "A. Kaginalkar, S. Kumar, P. Gargava, N. Kharkar, and D. Niyogi, “SmartAirQ: A big data governance framework for urban air quality management in smart cities,” *Front. Environ. Sci.*, vol. 10, 2022, Art. no. 785129.",
@@ -1015,7 +1021,7 @@ REFS = {
     56: "Vonter, “india-cpcb-aqi: Hourly air quality data of the Central Pollution Control Board, India,” GitHub, Open Database License. [Online]. Available: https://github.com/Vonter/india-cpcb-aqi. Accessed: Dec. 28, 2026.",
     46: "National Oceanic and Atmospheric Administration, “NOAA Global Forecast System (GFS).” [Online]. Available: https://registry.opendata.aws/noaa-gfs-bdp-pds/. Accessed: Dec. 28, 2026.",
 }
-if APR:
+if APR and not SIMPLE:
     order = sorted({int(k) for c in cites for k in c.text.strip("[]").split(",")}, key=lambda k: unicodedata.normalize("NFKD", HARVARD[k][1]).encode("ascii", "ignore").lower())
     for c in cites:
         c.text = "(" + "; ".join(sorted(HARVARD[int(k)][0] for k in c.text.strip("[]").split(","))) + ")"
@@ -1039,7 +1045,7 @@ else:
         for n, part in enumerate(re.split(r"\*", f"[{i}]\t{REFS[k]}")):
             t = p.add_run(part)
             t.italic, t.font.size = n % 2 == 1, Pt(8)
-    for who in ("FIRST", "SECOND", "THIRD"):
+    for who in () if SIMPLE else ("FIRST", "SECOND", "THIRD"):
         p = para(f"[{who} AUTHOR] [Short biography: degrees with institutions and years, current position, research interests, and a photograph, as the journal requires.]", AL.JUSTIFY, 8, after=6, indent=False)
         if TEMPLATE:
             p.style = d.styles["AU_Bios"]
@@ -1050,7 +1056,7 @@ d.core_properties.title = "Leakage-Aware Probabilistic Air Quality Forecasting u
 for z in d.settings.element.findall(qn("w:zoom")):
     z.set(qn("w:percent"), "100")
 d.save(sys.argv[1])
-if APR:
+if APR and not SIMPLE:
     lines = ("Hybrid forecasts cut 24 h error by 11% but run 32 points low above an AQI of 300",
              "One leaked input had raised R² to 0.95; on later dates the honest value is 0.56",
              "Risk models trained on full years beat one trained on the latest half year",
@@ -1067,7 +1073,7 @@ if APR:
     for z in hl.settings.element.findall(qn("w:zoom")):
         z.set(qn("w:percent"), "100")
     hl.save(Path(sys.argv[1]).with_name(Path(sys.argv[1]).stem + "_highlights.docx"))
-if TEMPLATE or APR:
+if EXTRA:
     extra.core_properties.author, extra.core_properties.title = "", "Supplementary Material"
     for z in extra.settings.element.findall(qn("w:zoom")):
         z.set(qn("w:percent"), "100")

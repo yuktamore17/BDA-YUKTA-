@@ -69,7 +69,7 @@ h2.top{margin-bottom:6px}
 </head>
 <body>
 <header class="band sky" id="now">
-<nav aria-label="Sections"><a href="#now">Map</a><a href="#game">Beat the model</a><a href="#calc">AQI calculator</a><a href="#eras">Then and now</a><a href="#trust">Risk test</a><a href="#replay">2019–20 replay</a><a href="#leak">Leakage lab</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
+<nav aria-label="Sections"><a href="#now">Map</a><a href="#game">Beat the model</a><a href="#calc">AQI calculator</a><a href="#eras">Then and now</a><a href="#trust">Risk test</a><a href="#warn">Warning simulator</a><a href="#replay">2019–20 replay</a><a href="#leak">Leakage lab</a><a href="#alerts">Alerts</a><a href="#lessons">Findings</a></nav>
 <h1>How bad will the air be tomorrow?</h1>
 <p id="lead0">Press play to watch almost two years of air quality across India, or see the newest forecast for each station.</p>
 <div class="panel">
@@ -147,7 +147,28 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band" id="replay">
+<section class="band" id="warn">
+<h2>Run your own warning system</h2>
+<p>You are in charge of air warnings from July 2020 to December 2024. Each model states the chance that AQI passes 300 a day ahead, at stations still below that level. How sure must it be before you warn people?</p>
+<div class="two">
+ <div>
+  <fieldset><legend>Model trained on</legend><div class="seg" id="wm"></div></fieldset><br>
+  <fieldset><legend>Correct its chances every week</legend><div class="seg" id="wk"></div></fieldset><br>
+  <label for="wq">Period<select id="wq"></select></label><br>
+  <label for="wl">Warn when the stated chance is above <strong id="wv"></strong></label>
+  <input type="range" id="wl" min="0" max="44" value="9">
+  <p class="note" id="wn"></p>
+ </div>
+ <div class="panel">
+  <div class="read" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0"><div>Bad hours caught<b id="w1">–</b></div><div>Warnings that were right<b id="w2">–</b></div><div>Hours with a warning<b id="w3">–</b></div></div>
+  <svg id="wc" role="img" aria-label="Share of warnings that were right against share of bad hours caught, for each model" style="height:300px"></svg>
+  <div class="key" id="wkey"></div>
+  <p class="note">The vertical scale is the share of warnings that were right. A line further up and to the right is better.</p>
+ </div>
+</div>
+</section>
+
+<section class="band sky" id="replay">
 <h2>Replay the 2019–20 test year</h2>
 <p>Every forecast at 109 stations, including the COVID-19 lockdown. Each one used only what was known at the time.</p>
 <div class="panel">
@@ -168,7 +189,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band sky" id="leak">
+<section class="band" id="leak">
 <div class="two">
  <div>
   <h2>One hidden shortcut made the first model look far better</h2>
@@ -184,7 +205,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band" id="models">
+<section class="band sky" id="models">
 <div class="two">
  <div>
   <h2>A plain average of two models is hard to beat</h2>
@@ -195,7 +216,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band sky" id="alerts">
+<section class="band" id="alerts">
 <div class="two">
  <div>
   <h2>Lower the alarm level to catch more bad-air events</h2>
@@ -208,7 +229,7 @@ h2.top{margin-bottom:6px}
 </div>
 </section>
 
-<section class="band" id="lessons">
+<section class="band sky" id="lessons">
 <h2>What the study found</h2>
 <div class="stack3">
  <div><h3>Ranges that keep their promise</h3><p>Ranges that adjust by pollution level, learning only from outcomes already seen, stayed within 1.6 points of 90% coverage in every AQI category a day ahead. One fixed margin for everything was off by up to 10.</p></div>
@@ -410,6 +431,24 @@ get('winter.json').then(T=>{let m=0;const w=T.week.map(d=>utc(d+'T00:00')),go=()
  $('tl').textContent=`of ${fmt(new Date(w[i]),{day:'numeric',month:'long',year:'numeric'})}: stated ${Math.round(q.risk[i])}%, happened ${Math.round(T.observed[i])}%`;
  $('tn').textContent=`${q.note} Error of the stated chance (Brier score, lower is better): ${q.brier.toFixed(3)}.`};
  $('tw').max=w.length-1;$('tw').oninput=go;segs('tm',T.models.map((q,k)=>[k,q.name]),()=>m,v=>{m=v;go()});new ResizeObserver(go).observe($('tc'));go()}).catch(()=>{});
+/* warning simulator on the 2020-24 holdout */
+get('warn.json').then(T=>{const M=[['A','Latest half year','#d23b34'],['C','An older full year','#efa21f'],['frozen','2015–2018 only','#257de0']],Q=Object.keys(T.quarters);let m='frozen',k='own';
+ const nq=x=>({Q1:'Jan–Mar ',Q2:'Apr–Jun ',Q3:'Jul–Sep ',Q4:'Oct–Dec '})[x.slice(4)]+x.slice(0,4);
+ $('wq').replaceChildren(...[['','All four and a half years'],...Q.map(x=>[x,nq(x)])].map(([v,t])=>new Option(t,v)));
+ const tot=(n,r)=>{const o={h:0,e:0,w:T.levels.map(()=>0),r:T.levels.map(()=>0)};for(const x of r){const z=T.quarters[x],c=z[n+' '+k];o.h+=z.hours;o.e+=z.events;c[0].forEach((v,i)=>{o.w[i]+=v;o.r[i]+=c[1][i]})}return o};
+ const pc=v=>Number.isFinite(v)?(v>0&&v<.01?'under 1':v<1&&v>.99?'over 99':Math.round(v*100))+'%':'–';
+ function go(){const r=$('wq').value?[$('wq').value]:Q,i=+$('wl').value,g=$('wc'),W=g.clientWidth,H=300,L=46,B=42,x=v=>L+v*(W-L-26),y=v=>10+(1-v)*(H-B-10);
+  g.setAttribute('viewBox',`0 0 ${W} ${H}`);g.replaceChildren();
+  for(let v=0;v<=1;v+=.25)g.append(el('line',{x1:L,x2:W-26,y1:y(v),y2:y(v),stroke:'var(--line)'}),el('text',{x:L-7,y:y(v)+5,'text-anchor':'end'},v*100+'%'),el('text',{x:x(v),y:H-22,'text-anchor':'middle'},v*100+'%'));
+  g.append(el('text',{x:(L+W)/2,y:H-3,'text-anchor':'middle'},'Bad hours caught'));
+  let sel;for(const [n,,c] of [...M].sort((a,b)=>(a[0]===m)-(b[0]===m))){const o=tot(n,r),on=n===m,p=o.w.map((w,j)=>w>=20?[x(o.r[j]/o.e),y(o.r[j]/w)]:null).filter(Boolean);if(on)sel=o;
+   if(p.length)g.append(el('path',{d:'M'+p.map(a=>a.map(v=>v.toFixed(1)).join(' ')).join('L'),fill:'none',stroke:c,'stroke-width':on?3.5:2,opacity:on?1:.55,'stroke-linejoin':'round'}));
+   if(on&&o.w[i])g.append(el('circle',{cx:x(o.r[i]/o.e),cy:y(o.r[i]/o.w[i]),r:8,fill:c,stroke:'var(--ink)','stroke-width':2}))}
+  const w=sel.w[i],a=sel.r[i];$('wv').textContent=T.levels[i]+'%';$('w1').textContent=pc(a/sel.e);$('w2').textContent=pc(a/w);$('w3').textContent=pc(w/sel.h);
+  const few=sel.e<200?' Bad hours were rare in this period, so the numbers are uncertain.':'';
+  $('wn').textContent=(w?`Of every 10 warnings, about ${Math.round((1-a/w)*10)} were false alarms, and ${pc(1-a/sel.e)} of bad hours came without one.`:'At this level the model never warns.')+few}
+ $('wkey').replaceChildren(...M.map(([,t,c])=>{const d=document.createElement('span'),i=document.createElement('i');i.style.background=c;d.append(i,t);return d}));
+ segs('wm',M.map(([n,t])=>[n,t]),()=>m,v=>{m=v;go()});segs('wk',[['own','No'],['weekly','Yes']],()=>k,v=>{k=v;go()});$('wq').onchange=$('wl').oninput=go;new ResizeObserver(go).observe($('wc'));go()}).catch(()=>{$('wn').textContent='Could not load the simulator data. Reload the page to try again.'});
 /* then and now */
 let eh=24;const nm=[['Persistence','No change'],['Frozen 2015-18','Trained 2015–18'],['Retrained 2025-26','Trained 2025–26'],['+ weather','With weather'],['+ weather + upwind','With upwind air'],['Hybrid (full)','Two-model average']];
 get('recent.json').then(R=>{const go=()=>{const r=nm.map(([k,n])=>[n,R.models.find(q=>q.horizon===eh&&q.model===k).MAE,k==='Frozen 2015-18']),mx=Math.max(...r.map(q=>q[1])),h=$('erabars');
