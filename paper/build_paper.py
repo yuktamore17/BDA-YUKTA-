@@ -8,6 +8,7 @@ The second form fills the official IEEE Access Word template, which is linked in
 import json
 import re
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import docx
@@ -145,8 +146,13 @@ if TEMPLATE:
             if (t.text or "").strip().isdigit():                    # the template has a typed page number here
                 n = OxmlElement("w:fldSimple")
                 n.set(qn("w:instr"), " PAGE ")
-                t.getparent().addprevious(n)
-                n.append(t.getparent())
+                run = t.getparent()                                 # keep the tab before the number in its own run
+                run.addnext(n)
+                copy = OxmlElement("w:r")
+                if run.find(qn("w:rPr")) is not None:
+                    copy.append(deepcopy(run.find(qn("w:rPr"))))
+                copy.append(t)
+                n.append(copy)
 after_heading = [True]
 
 
