@@ -37,18 +37,22 @@ for h in (24, 72):
             ("July–December 2026: hybrid, weekly map", "score", f"severe_followup_2026_h{h}.csv", {"model": HYB, "map": "rolling map"}, "brier"),
             ("Winter 2025–2026: risk model with weather forecasts, own", "score", f"winter_h{h}.csv", {"limit": 300, "model": SEV, "map": "own probability"}, "brier"),
             ("Winter 2025–2026: hybrid, weekly map", "score", f"winter_h{h}.csv", {"limit": 300, "model": HYB, "map": "rolling map"}, "brier"),
+            ("Winter 2025–2026: hybrid, map fixed in autumn", "score", f"winter_h{h}.csv", {"limit": 300, "model": HYB, "map": "fixed map"}, "brier"),
             ("Winter 2025–2026: risk model of 2015–2018, own", "score", f"winter_h{h}.csv", {"limit": 300, "model": OLDC, "map": "own probability"}, "brier")):
         rows.append((q + tag, kind + ("" if h == 24 else " 72"), value(OLD / "results", file, keys, col), value(NEW, file, keys, col)))
 R = pd.DataFrame(rows, columns=["quantity", "kind", "before", "after"])
 R.to_csv("results/cleaning_before_after.csv", index=False)
 print(R.round(4).to_string())
 # does any interval against the hybrid change its side of zero?
-count = {"comparisons": 0, "changed": []}
+count = {"comparisons": 0, "changed": [], "scores": 0, "scores within 0.002": 0}
 for f, k in (("severe_followup_2026_h24.csv", ["model", "map"]), ("winter_h24.csv", ["limit", "model", "map"]), ("winter_h72.csv", ["limit", "model", "map"]), ("severe_followup_2026_h72.csv", ["model", "map"])):
     x, y = (pd.read_csv(p / f).set_index(k) for p in (OLD / "results", NEW))
     lo, hi = [c for c in x if c.startswith("low")][-1], [c for c in x if c.startswith("high")][-1]
     side = lambda d: np.sign(d[lo]) * (np.sign(d[lo]) == np.sign(d[hi]))
     j = x.index.intersection(y.index)
+    move = (y.loc[j, "brier"] - x.loc[j, "brier"]).abs().dropna()
+    count["scores"] += len(move)
+    count["scores within 0.002"] += int((move < .002).sum())
     ch = [i for i in j if side(x.loc[i]) != side(y.loc[i]) and np.isfinite(x.loc[i, lo])]
     count["comparisons"] += int(sum(np.isfinite(x.loc[i, lo]) and x.loc[i, lo] != x.loc[i, hi] for i in j))
     count["changed"] += [[f, *map(str, i)] for i in ch]
