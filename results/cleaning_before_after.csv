@@ -1,0 +1,18 @@
+quantity,kind,before,after
+Input rows,count,1934491.0,1937360.0
+Input AQI values changed,count,0.0,1745.0
+24 h outcomes changed,count,0.0,0.0
+July–December 2026: hybrid point forecast,error,22.91387658937374,22.977143805387975
+July–December 2026: LightGBM with weather,error,23.080646334375416,23.04642304853975
+"July–December 2026: risk model with weather forecasts, own",score,0.029597426187139925,0.029765882902145824
+"July–December 2026: hybrid, weekly map",score,0.031054955766581658,0.031240606402297547
+"Winter 2025–2026: risk model with weather forecasts, own",score,0.08412697040008976,0.09154845791551781
+"Winter 2025–2026: hybrid, weekly map",score,0.06173039281649964,0.060624889394291094
+"Winter 2025–2026: risk model of 2015–2018, own",score,0.05327003465028871,0.05330892067598353
+July–December 2026: hybrid point forecast (72 h),error 72,35.438570541928435,35.13276526281371
+July–December 2026: LightGBM with weather (72 h),error 72,35.09115356698762,35.001666242461994
+"July–December 2026: risk model with weather forecasts, own (72 h)",score 72,0.042484449521724234,0.042636924433386625
+"July–December 2026: hybrid, weekly map (72 h)",score 72,0.047058454143678985,0.047406103795001424
+"Winter 2025–2026: risk model with weather forecasts, own (72 h)",score 72,0.14105836736601293,0.14030322597277808
+"Winter 2025–2026: hybrid, weekly map (72 h)",score 72,0.08674280776354863,0.08625086310782977
+"Winter 2025–2026: risk model of 2015–2018, own (72 h)",score 72,0.07569250549765875,0.07578749801928972

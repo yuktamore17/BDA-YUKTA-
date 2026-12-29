@@ -1,0 +1,28 @@
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "With region", "rows": 500000, "stations": 536, "rate": 0.082684, "rounds": 133, "seconds": 17.9}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "Centre and east", "rows": 500000, "stations": 471, "rate": 0.087616, "rounds": 129, "seconds": 10.4}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "Himalaya", "rows": 500000, "stations": 530, "rate": 0.082144, "rounds": 131, "seconds": 12.9}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "North-east", "rows": 500000, "stations": 518, "rate": 0.08318, "rounds": 148, "seconds": 22.8}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "Northern plain", "rows": 500000, "stations": 346, "rate": 0.013906, "rounds": 105, "seconds": 17.7}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "South", "rows": 500000, "stations": 431, "rate": 0.100462, "rounds": 164, "seconds": 11.8}
+{"job": "regions", "h": 24, "quarter": "2024Q1", "model": "West", "rows": 500000, "stations": 384, "rate": 0.09666, "rounds": 208, "seconds": 17.8}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "With region", "rows": 500000, "stations": 539, "rate": 0.079904, "rounds": 160, "seconds": 11.5}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "Centre and east", "rows": 500000, "stations": 474, "rate": 0.085586, "rounds": 130, "seconds": 12.8}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "Himalaya", "rows": 500000, "stations": 533, "rate": 0.081434, "rounds": 197, "seconds": 13.2}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "North-east", "rows": 500000, "stations": 521, "rate": 0.082062, "rounds": 154, "seconds": 11.8}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "Northern plain", "rows": 500000, "stations": 349, "rate": 0.013934, "rounds": 135, "seconds": 13.0}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "South", "rows": 500000, "stations": 432, "rate": 0.098366, "rounds": 166, "seconds": 15.2}
+{"job": "regions", "h": 24, "quarter": "2024Q2", "model": "West", "rows": 500000, "stations": 386, "rate": 0.095676, "rounds": 203, "seconds": 15.2}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "With region", "rows": 500000, "stations": 544, "rate": 0.075928, "rounds": 186, "seconds": 13.1}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "Centre and east", "rows": 500000, "stations": 479, "rate": 0.080286, "rounds": 223, "seconds": 17.9}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "Himalaya", "rows": 500000, "stations": 538, "rate": 0.07617, "rounds": 196, "seconds": 14.8}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "North-east", "rows": 500000, "stations": 526, "rate": 0.076968, "rounds": 138, "seconds": 11.6}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "Northern plain", "rows": 500000, "stations": 350, "rate": 0.013098, "rounds": 105, "seconds": 8.3}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "South", "rows": 500000, "stations": 437, "rate": 0.092672, "rounds": 277, "seconds": 17.5}
+{"job": "regions", "h": 24, "quarter": "2024Q3", "model": "West", "rows": 500000, "stations": 390, "rate": 0.090278, "rounds": 143, "seconds": 13.9}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "With region", "rows": 500000, "stations": 550, "rate": 0.071388, "rounds": 190, "seconds": 17.7}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "Centre and east", "rows": 500000, "stations": 484, "rate": 0.07689, "rounds": 152, "seconds": 15.0}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "Himalaya", "rows": 500000, "stations": 544, "rate": 0.072212, "rounds": 141, "seconds": 14.3}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "North-east", "rows": 500000, "stations": 532, "rate": 0.071944, "rounds": 197, "seconds": 19.5}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "Northern plain", "rows": 500000, "stations": 354, "rate": 0.012362, "rounds": 122, "seconds": 13.6}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "South", "rows": 500000, "stations": 442, "rate": 0.086992, "rounds": 143, "seconds": 14.4}
+{"job": "regions", "h": 24, "quarter": "2024Q4", "model": "West", "rows": 500000, "stations": 394, "rate": 0.08555, "rounds": 150, "seconds": 15.2}

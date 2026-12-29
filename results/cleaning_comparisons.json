@@ -1,0 +1,38 @@
+{
+ "comparisons": 40,
+ "changed": [
+  [
+   "severe_followup_2026_h24.csv",
+   "Current AQI only",
+   "rolling map"
+  ],
+  [
+   "severe_followup_2026_h24.csv",
+   "Exceedance model",
+   "rolling map"
+  ],
+  [
+   "winter_h24.csv",
+   "300",
+   "+ weather forecasts",
+   "rolling map"
+  ],
+  [
+   "winter_h24.csv",
+   "400",
+   "+ weather forecasts",
+   "rolling map"
+  ],
+  [
+   "winter_h72.csv",
+   "300",
+   "+ weather forecasts",
+   "rolling map"
+  ],
+  [
+   "severe_followup_2026_h72.csv",
+   "Exceedance model",
+   "rolling map"
+  ]
+ ]
+}

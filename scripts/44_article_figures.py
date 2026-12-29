@@ -30,8 +30,8 @@ def coverage():
         ax[0].errorbar(x, r["brier"], [r["brier"] - r["brier_low"], r["brier_high"] - r["brier"]], fmt="o", ms=5, color=c, lw=1.4, label=lab)
     ax[0].set_xticks(range(6), ["3", "6", "9", "12", "24", "12,\nolder"])
     ax[0].set(xlabel="Months of training data", ylabel="Brier score", title="(a) Same size, same stations")
-    ax[0].set_ylim(0)
-    ax[0].legend(loc="lower left", fontsize=7.5)
+    ax[0].set_ylim(0, .1)
+    ax[0].legend(loc="upper right", fontsize=7.5)
     q = D[(D["by"] == "quarter") & (D["map"] == "own")]
     x = np.arange(len(q))
     ax[1].axhline(0, color=INK, lw=.8)
@@ -48,9 +48,12 @@ def coverage():
     save(f, "article_coverage")
 
 
-def curves(p, e, n=20):
-    b = np.array_split(np.argsort(p, kind="stable"), n)
-    return np.array([p[i].mean() for i in b]), np.array([e[i].mean() for i in b])
+def curves(p, e, n=10, least=200):
+    """Mean stated probability and observed share in n equal-width bins with at least `least` forecasts."""
+    b = np.minimum((p * n).astype(int), n - 1)
+    c = np.bincount(b, minlength=n)
+    k = c >= least
+    return np.bincount(b, p, n)[k] / c[k], np.bincount(b, e, n)[k] / c[k]
 
 
 def final():
@@ -62,18 +65,18 @@ def final():
     w = w[w["week"] >= "2024-12-30"]
     ax[0].fill_between(w["week"], 100 * w["observed"], color="#c9c8c2", lw=0, label="observed")
     ax[0].plot(w["week"], 100 * w["All weekly"], color=BLUE, lw=1.6, label="all years")
-    ax[0].plot(w["week"], 100 * w["6m own"], color=ORANGE, lw=1.4, label="latest 6 months, no map")
+    ax[0].plot(w["week"], 100 * w["6m weekly"], color=ORANGE, lw=1.4, label="latest 6 months")
     ax[0].xaxis.set_major_locator(matplotlib.dates.MonthLocator((1, 7)))
     ax[0].xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%b %y"))
     ax[0].set(title="(a) Hours above 300, weekly", ylabel="% of station-hours")
-    ax[0].set_ylim(0)
-    ax[0].legend(loc="upper right", fontsize=7)
-    lines = (("All|0", "own", BLUE, "all years"), ("6m|0", "own", ORANGE, "latest 6 months"), ("All, computed", "own", AQUA, "trained on computed AQI"))
+    ax[0].set_ylim(0, 12)
+    ax[0].legend(loc="upper center", fontsize=7)
+    lines = (("All|0", "own", BLUE, "all years"), ("6m|0", "own", ORANGE, "latest 6 months"), ("All, computed", "own", AQUA, "computed AQI"))
     ax[1].plot([0, 1], [0, 1], ls="--", color=MUTED, lw=1)
     for m, k, c, lab in lines:
-        ax[1].plot(*curves(P[m, k].to_numpy(float), e, 40), "o-", ms=3, lw=1.2, color=c, label=lab)
+        ax[1].plot(*curves(P[m, k].to_numpy(float), e), "o-", ms=3, lw=1.2, color=c, label=lab)
     ax[1].set(title="(b) Reliability, no map", xlabel="Stated probability", ylabel="Observed share", xlim=(0, 1), ylim=(0, 1))
-    ax[1].legend(fontsize=6.6, loc="upper left")
+    ax[1].legend(fontsize=6.4, loc="upper left", bbox_to_anchor=(0, 1), handlelength=1.2, borderaxespad=.1)
     for m, k, c, lab in (("All|0", "weekly", BLUE, "all years"), ("6m|0", "weekly", ORANGE, "latest 6 months"), ("Logistic", "weekly", AQUA, "logistic")):
         o = np.argsort(-P[m, k].to_numpy(float), kind="stable")
         tp = np.cumsum(e[o])

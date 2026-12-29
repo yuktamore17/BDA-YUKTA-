@@ -2,6 +2,7 @@
 
     python scripts/45_cleaning_effect.py BEFORE        # BEFORE holds results/ and era_recent.parquet of the earlier version
 """
+import json
 import sys
 from pathlib import Path
 
@@ -41,11 +42,16 @@ for h in (24, 72):
 R = pd.DataFrame(rows, columns=["quantity", "kind", "before", "after"])
 R.to_csv("results/cleaning_before_after.csv", index=False)
 print(R.round(4).to_string())
-# planned comparisons: does any interval change its side of zero?
+# does any interval against the hybrid change its side of zero?
+count = {"comparisons": 0, "changed": []}
 for f, k in (("severe_followup_2026_h24.csv", ["model", "map"]), ("winter_h24.csv", ["limit", "model", "map"]), ("winter_h72.csv", ["limit", "model", "map"]), ("severe_followup_2026_h72.csv", ["model", "map"])):
     x, y = (pd.read_csv(p / f).set_index(k) for p in (OLD / "results", NEW))
     lo, hi = [c for c in x if c.startswith("low")][-1], [c for c in x if c.startswith("high")][-1]
     side = lambda d: np.sign(d[lo]) * (np.sign(d[lo]) == np.sign(d[hi]))
     j = x.index.intersection(y.index)
     ch = [i for i in j if side(x.loc[i]) != side(y.loc[i]) and np.isfinite(x.loc[i, lo])]
+    count["comparisons"] += int(sum(np.isfinite(x.loc[i, lo]) and x.loc[i, lo] != x.loc[i, hi] for i in j))
+    count["changed"] += [[f, *map(str, i)] for i in ch]
     print(f, "comparisons whose interval changes side:", ch, [(x.loc[i, ["diff", lo, hi]].round(5).tolist(), y.loc[i, ["diff", lo, hi]].round(5).tolist()) for i in ch])
+json.dump(count, open("results/cleaning_comparisons.json", "w"), indent=1)
+print(count["comparisons"], len(count["changed"]))

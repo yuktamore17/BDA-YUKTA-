@@ -666,7 +666,7 @@ assert len(lchk) == 11 and lchk["passed"].all() and lchk["caught"].all()
 table("Table 0: Automated leakage checks. Each check is repeated with a planted leak, which it must catch. All pass.", ["Stage", "Check", "Result", "Planted leak", "Result with leak"],
       [[SHORT.get(q.stage, q.stage), n, num(q.result), l, num(q["planted result"])] for (_, q), n, l in zip(lchk.iterrows(), NM, PL)], [.8, 1.7, .55, 1.2, .7])
 lk0, lk1 = rep.loc["Complete and on time"], rep.loc["Cleaning that looks ahead (earlier tables)"]
-para(f"@T<Information audit> lists what each input may use, and @T<Automated leakage> the automated checks; one uses the area under the receiver operating characteristic (ROC) curve. The first automated check found a flaw in our own code: a stuck sensor was blanked from its first repeated hour, although this is only known a day later. We corrected it for the holdout before any score was seen. The other results for 2025–2026 keep the old cleaning; for the 2015–2018 classifier on July to December 2026 the correction leaves the Brier score at {lk0.Brier:.4f} (before: {lk1.Brier:.4f}).")
+para("@T<Information audit> lists what each input may use, and @T<Automated leakage> the automated checks; one uses the area under the receiver operating characteristic (ROC) curve. The first automated check found a flaw in our own code: a stuck sensor was blanked from its first repeated hour, although this is only known a day later. We corrected it for the holdout before any score was seen. All other experiments on 2025–2026 were then trained again with the corrected rule; the article compares the results before and after.")
 para("One gap remains. Archived readings may include later corrections, which would make a live system somewhat worse than these results. Section V-R measures the effect of late readings. The gate and calibration blocks alternate in time, so a gate block can follow a calibration block; all of them end before the test period starts.")
 para("ALGORITHM 1", AL.CENTER, 8, after=0, keep=True)
 para("Issue and update at hour t", AL.CENTER, 8, after=2, keep=True).runs[0].font.small_caps = True
@@ -959,10 +959,11 @@ table("Table 0: Loss functions for LightGBM at 24 h, July to December 2026 (one 
       ["Loss", "MAE", "Bias above 300", "Bias above 400", "Prec.", "Recall", "F1", "PR-AUC"],
       [[n, tlb(q.MAE, "{:.1f}"), tlb(q["bias above 300"], "{:.0f}"), tlb(q["bias above 400"], "{:.0f}"), pc(q.precision), pc(q.recall), f"{q.F1:.2f}", f"{q['PR-AUC']:.2f}"] for k, n in TL for q in [tl[2026].loc[k]]], [1.35, .45, .55, .55, .6, .5, .4, .55])
 bz = lambda q: neg(format(q['bias above 300'], '.0f'))
-tm, tw, t8, tc, t9 = (tl[2026].loc[k] for k in ("Median (absolute error)", "Absolute error, weight 4 above 300", "Quantile 0.8", "Risk classifier, threshold 0.5", "Risk classifier, threshold 0.14 (best F1 on calibration)"))
+KB = next(k for k in tl[2026].index if "best F1 on calibration" in k)
+tm, tw, t8, tc, t9 = (tl[2026].loc[k] for k in ("Median (absolute error)", "Absolute error, weight 4 above 300", "Quantile 0.8", "Risk classifier, threshold 0.5", KB))
 para(f"Tail-sensitive losses reduce the low bias above 300 (@T<Loss functions>), from {bz(tm)} to {bz(tw)} points with weights and {bz(t8)} with the 0.8 quantile. They pay for it elsewhere: the 0.8 quantile raises MAE from {tm.MAE:.1f} to {t8.MAE:.1f}. "
      f"None ranks hours clearly better than the plain median (PR-AUC {tm['PR-AUC']:.2f}), so they move along the same trade-off. The classifier ranks slightly better ({tc['PR-AUC']:.2f}) and lets the user choose the threshold. The results for 2019–2020 are similar (PR-AUC {tl[2019].loc['Median (absolute error)', 'PR-AUC']:.2f} and {tl[2019].loc['Risk classifier, threshold 0.5', 'PR-AUC']:.2f}). "
-     f"A low bias on hours selected by their outcome is also expected of any honest median forecast[41]. A threshold is not portable either: the value with the best F1 on the spring calibration blocks, 0.14, lowers F1 in autumn to {t9.F1:.2f}, against {tc.F1:.2f} at 0.5.")
+     f"A low bias on hours selected by their outcome is also expected of any honest median forecast[41]. A threshold is not portable either: the value with the best F1 on the spring calibration blocks, {KB.split()[3]}, lowers F1 in autumn to {t9.F1:.2f}, against {tc.F1:.2f} at 0.5.")
 h2("5.I Replay as a live system")
 RP = (("Complete and on time", "Complete and on time"), ("Readings 1 h late", "Readings 1 h late"), ("Readings 3 h late", "Readings 3 h late"), ("Readings 6 h late", "Readings 6 h late"), ("Readings 12 h late", "Readings 12 h late"), ("10% of station hours lost", "10% of hours lost"), ("30% of station hours lost", "30% of hours lost"), ("PM2.5 sensor down 20% of the time", "PM2.5 sensor down 20%"), ("Whole station down 20% of the time", "Station down 20%"))
 table("Table 0: Replay of July to December 2026 at 24 h with the models of 2015–2018. Ref. is the Brier score on the same hours with complete data.",
@@ -987,6 +988,46 @@ para("Several limits remain. Neither dataset has traffic or emission variables, 
 h1("7. Conclusion")
 para("Without target leakage, AQI forecasting for India is harder than an earlier version of this work suggested, but useful skill remains one to three days ahead in most periods. Average skill is not enough for warnings: point forecasts run low above an AQI of 300, and changing the loss function only moves that error. Stated risks can fail when the season or the definition of the index changes. "
      "On an independent holdout of four and a half years, classifiers trained on full years beat one trained on the latest half year, and a model frozen since 2018 still ranked hours well. Its probabilities matched the published AQI only after weekly recalibration. For intervals, a separate online margin per AQI category kept coverage close to its target. The next step is a live trial with one classifier trained on all available years, recalibrated weekly on published values, with its plan fixed in advance.")
+if SUPP:
+    d = paper
+    _sub.update(n=0, chapter="S4")
+    d.add_heading("S4. Further results for the published AQI", 1)
+    para("These tables support the Results of the article. The outcome is the published AQI above 300, 24 h ahead unless stated. Brackets hold 95% intervals from resampling weeks and cities together.")
+    A_ = lambda n: pd.read_csv(R / f"{n}.csv")
+    b_ = lambda r, k="": f"{r['brier' + k]:.4f}"
+    r_ = lambda r: neg(f"{r['diff']:+.4f} ({r['low95']:+.4f} to {r['high95']:+.4f})")
+    both = {"own": "own", "weekly": "weekly map"}
+    h2("Training windows of equal size")
+    para("Every window holds the same number of rows from the same stations. In the last two columns the rows are weighted so that all windows have the same share of high hours.")
+    z = A_("pub_windows").set_index(["model", "map"])
+    table("Table 0: Brier score by training window, 2020–2024.", ["Window", "Own", "Weekly map", "PR-AUC, own", "ECE, own", "Same rate, own", "Same rate, weekly map"],
+          [[n.replace("m", " months"), b_(z.loc[(n, "own")]), b_(z.loc[(n, "weekly")]), f"{z.loc[(n, 'own'), 'ap']:.3f}", f"{z.loc[(n, 'own'), 'ece']:.4f}", b_(z.loc[(n + ", same rate", "own")]), b_(z.loc[(n + ", same rate", "weekly")])] for n in ("3m", "6m", "9m", "12m", "24m", "12m, a year older")], [1.7, .8, .9, .9, .8, 1, 1.2])
+    h2("All years against the latest six months by season")
+    z = A_("pub_main_robustness").set_index(["by", "group", "map"]).sort_index()
+    table("Table 0: Brier score by season, own probability, 2020–2024.", ["Season", "Event rate", "All years", "Latest six months", "Difference", "Share of the gain"],
+          [[n, f"{100 * z.loc[('season', n, 'own'), 'event_rate']:.1f}%", f"{z.loc[('season', n, 'own'), 'All']:.4f}", f"{z.loc[('season', n, 'own'), '6m']:.4f}", r_(z.loc[("season", n, "own")]), f"{100 * z.loc[('season', n, 'own'), 'share of gain']:.0f}%"] for n in ("Winter", "Spring", "Monsoon", "Post-monsoon")], [1.2, .8, .8, 1.1, 1.9, 1])
+    h2("All models, development period and final test")
+    label = {"All": "All years", "6m": "Latest six months", "All, computed": "All years, trained on computed AQI", "All, capped": "All years, published inputs capped at 500", "Frozen Dec 2024": "All years to December 2024, not retrained"}
+    for name, period in (("main", "2020–2024"), ("final", "final test, 2025–2026")):
+        z = A_(f"pub_{name}")
+        table(f"Table 0: Every model with and without the weekly map, {period}. REL is the reliability term, RES the resolution term.", ["Model", "Probability", "Mean", "Brier score", "PR-AUC", "ECE", "REL", "RES"],
+              [[label.get(x["model"], x["model"]), both[x["map"]], f"{100 * x['mean_prob']:.1f}%", f"{b_(x)} ({b_(x, '_low')}–{b_(x, '_high')})", f"{x['ap']:.3f}", f"{x['ece']:.4f}", f"{x['reliability']:.4f}", f"{x['resolution']:.4f}"] for _, x in z.iterrows()], [2, .9, .6, 1.7, .7, .7, .7, .7])
+    h2("Length and frequency of the weekly map")
+    z = A_("pub_maps")
+    table("Table 0: Brier score by length of the map's window and by how often it is refitted, 2020–2024. Differences are against eight weeks, refitted weekly.", ["Model", "Weeks of outcomes", "Refitted every", "Brier score", "Difference"],
+          [[label.get(x["model"], x["model"]), "no map" if x["weeks"] == 0 else str(int(x["weeks"])), "–" if x["weeks"] == 0 else f"{int(x['every'])} days" if x["every"] > 1 else "day", b_(x), "–" if x["weeks"] == 0 or (x["weeks"], x["every"]) == (8, 7) else r_(x)] for _, x in z.iterrows()], [1.6, 1.2, 1.1, .9, 1.8])
+    h2("Regions left out of training")
+    z = A_("pub_regions").query("map == 'own'")
+    table("Table 0: Brier score in 2024 with and without the region in the training data, own probability.", ["Region", "Stations", "Event rate", "Region included", "Region left out", "Difference"],
+          [[x["region"], str(x["stations"]), f"{100 * x['event_rate']:.1f}%", f"{x['included']:.4f}", f"{x['left out']:.4f}", r_(x)] for _, x in z.iterrows()], [1.3, .7, .8, 1.1, 1.1, 1.9])
+    h2("Intervals by category and station")
+    z = A_("interval_checks_category").query("method in ('Static, pooled', 'Adaptive, regime') and period == '2019-2020'").set_index(["horizon", "method", "category"])
+    table("Table 0: Coverage and mean width of 90% intervals by AQI category at issue, July 2019 to June 2020.", ["Category", "Forecasts, 24 h", "Static, 24 h", "Per category, 24 h", "Static, 72 h", "Per category, 72 h", "Longest gap without feedback"],
+          [[c, f"{int(z.loc[(24, 'Static, pooled', c), 'forecasts']):,}", *[f"{100 * z.loc[(h, m, c), 'coverage']:.1f}% ({z.loc[(h, m, c), 'width']:.0f})" for h in (24, 72) for m in ("Static, pooled", "Adaptive, regime")], f"{z.loc[(24, 'Static, pooled', c), 'longest gap without feedback (days)']:.0f} days"] for c in ("Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe")], [1, .9, 1, 1.1, 1, 1.1, 1.1])
+    z = A_("interval_checks")
+    table("Table 0: Coverage by station. Stations with at least 500 forecasts; the target is 90%.", ["Period, horizon and margin", "Stations", "5th percentile", "Median", "95th percentile", "Within 5 points", "Below 80%"],
+          [[f"{x['period'].replace('-', '–')}, {x['horizon']} h, {x['method'][0].lower() + x['method'][1:]}".replace("regime", "per category"), str(int(x["stations"])), *[f"{100 * x[k]:.0f}%" for k in ("station coverage 5%", "station coverage median", "station coverage 95%", "stations within 5 points", "stations below 80%")]] for _, x in z.iterrows() if x["method"] != "Adaptive, pooled"], [2.5, .7, .9, .7, .9, .9, .8])
+    h1("After S4")
 h1("Data availability" if APR else "Data and code availability")
 para("Data: Kaggle, Air Quality Data in India (2015–2020)[26], the OpenAQ public archive for 2025–2026[39], a public copy of the CPCB archive for the published AQI and the holdout, under the Open Database License[56], and the NOAA GFS archive[46]. Code, the analysis plan, results and an interactive website: https://github.com/yuktamore17/BDA-YUKTA-." + (" Tables S1 to S5 and Fig. S1 are in the supplementary material." if EXTRA else ""), AL.LEFT)
 if APR:
