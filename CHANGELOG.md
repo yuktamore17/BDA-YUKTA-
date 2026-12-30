@@ -9,6 +9,7 @@
 - New season-anchored correction for models that have not seen the season: confirmed in two of three planned tests.
 - New figures: calendar of the seasonal blind spot, and the correction with its tests.
 - Shorter article, with a separate supplement.
+- MIT licence for the code.
 - `run.py` runs the study in stages. Results and reproduction steps have their own pages.
 
 ## 1.0.0 – 28 December 2026

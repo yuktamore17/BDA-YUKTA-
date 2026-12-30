@@ -2,7 +2,7 @@
 
 Forecasts India's Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead, and the risk that it passes 300 ("Very Poor"). The study asks how much of a forecast's score is real once hidden shortcuts are removed, and whether it holds up years later.
 
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue) [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yuktamore17/BDA-YUKTA-/blob/main/AQI_Colab.ipynb)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE) [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yuktamore17/BDA-YUKTA-/blob/main/AQI_Colab.ipynb)
 
 **[Paper (PDF)](paper/Leakage_Aware_AQI_Article.pdf)** · [Word](paper/Leakage_Aware_AQI_Article.docx) · **[Supplement](paper/Supplement.pdf)** · **[Detailed results](RESULTS.md)** · **[How to reproduce](REPRODUCE.md)** · [Test plans](PROTOCOL.md) · [Changelog](CHANGELOG.md)
 
@@ -118,3 +118,7 @@ This is a research project, not a warning service. **Do not use it for health de
 - NOAA Global Forecast System, archived weather forecasts
 
 To cite this work, use GitHub's **Cite this repository** button ([CITATION.cff](CITATION.cff)). To report a problem or suggest a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The article and supplement in `paper/` (Word and PDF files) are not covered by it. The data keep the licences of their sources.

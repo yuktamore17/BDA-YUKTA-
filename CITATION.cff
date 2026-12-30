@@ -4,6 +4,7 @@ title: "Leakage-Aware Probabilistic Air Quality Forecasting under Seasonal and T
 type: software
 authors:
   - alias: yuktamore17
+license: MIT
 version: 2.0.0
 date-released: 2026-12-30
 repository-code: "https://github.com/yuktamore17/BDA-YUKTA-"

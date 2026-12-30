@@ -2,6 +2,7 @@
 name = "bda-yukta-aqi"
 version = "2.0.0"
 description = "Leakage-aware AQI forecasting and high-pollution risk for Indian monitoring stations"
+license = {file = "LICENSE"}
 requires-python = ">=3.11"
 dependencies = ["aiohttp", "dask", "xgboost-cpu", "catboost", "eccodes", "keras>=3", "lightgbm>=4", "matplotlib", "numpy", "pandas>=2.2",
                 "pyarrow", "python-docx", "scikit-learn", "tensorflow>=2.17"]
