@@ -87,6 +87,22 @@ For the retrained model at 72 h, adaptive margins cut the worst category coverag
 - **The target matters.** The AQI computed by the written formula passes 300 in 55% more hours than the published AQI.
 - **What to use:** train on whole years and on the published AQI.
 
+### Season-anchored correction
+
+For a model trained on too few months. Brier score; lower is better.
+
+| Test | Uncorrected | Corrected | Weekly map | Trained on whole years | Planned test |
+|---|---|---|---|---|---|
+| Winter 2025–26, 24 h | 0.0915 | **0.0701** | 0.0647 | 0.0533 | Confirmed (−23%) |
+| Winter 2025–26, 72 h | 0.1403 | **0.0869** | 0.0925 | 0.0758 | Confirmed (−38%) |
+| Final test 2025–26, 24 h | 0.0058 | 0.0059 | 0.0059 | 0.0054 | Not confirmed (+2%) |
+
+- The weekly map needs outcomes from the same season. The correction needs only last year's counts, so it works from the first day.
+- Applied in full, as the textbook rule says, the shift made 24 h forecasts worse on 2020–2024 data (0.0363 against 0.0318). A partial, upward-only shift helped (0.0284).
+- It is a stopgap. A model trained on whole years is still better.
+
+![Season-anchored correction](results/figures/article_anchor.png)
+
 ### Earlier holdout on the computed AQI, July 2020 to December 2024
 
 Brier score 24 hours ahead; lower is better. The last column scores the same forecasts against the AQI that CPCB published, after refitting the weekly map on published values.

@@ -14,7 +14,8 @@ Forecasts India's Air Quality Index (AQI) 1, 6, 24 and 72 hours ahead, and the r
 2. **Train on whole years.** In a final test fixed in advance, training on all years beat training on the latest six months by 8%, and logistic regression by 9%.
 3. **Season coverage matters more than fresh data.** Twelve months that ended a year earlier did as well as the latest twelve.
 4. **Predict the AQI that CPCB publishes.** The written formula passes 300 in 55% more hours than the published index.
-5. **Warnings still raise many false alarms.** At a setting for low-cost advice, the model catches 75% of high hours, and 25% of its warnings are right.
+5. **A model that has not seen the season can be partly repaired.** A new season-anchored correction needs only last year's counts of high hours, no retraining. In planned tests it cut the error of such a model by 23% (24 h) and 38% (72 h) in the winter of 2025–26. It did not help in the final test, where that model was not understating the risk.
+6. **Warnings still raise many false alarms.** At a setting for low-cost advice, the model catches 75% of high hours, and 25% of its warnings are right.
 
 ## Final test on the published AQI, January 2025 to November 2026
 
@@ -32,20 +33,31 @@ Two of three planned hypotheses hold. The third, that weekly recalibration helps
 
 ![Final test](results/figures/article_final.png)
 
+## The blind spot, and a repair for it
+
+Trained on the latest six months, a model states too little risk every October to December (orange). Trained on all years, it does not.
+
+![Calendar of stated minus observed risk](results/figures/article_calendar.png)
+
+The season-anchored correction ([`aqi/anchor.py`](aqi/anchor.py)) raises the stated risk by part of last year's change in the same weeks, and only for a season that training did not cover.
+
+![Season-anchored correction](results/figures/article_anchor.png)
+
 More tables and figures, including the negative results, are in [RESULTS.md](RESULTS.md).
 
 ## What is new
 
-1. **Leakage audit** that measures the effect of each shortcut.
-2. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
-3. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
-4. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
-5. **A final test of a frozen procedure on the published AQI**, with [hypotheses published before training](PROTOCOL.md), and a controlled experiment on how much training data must cover ([`scripts/39_published_models.py`](scripts/39_published_models.py)).
-6. **Earlier holdout, 2020–2024.** Two hypotheses, fixed and [published before the data were built](PROTOCOL.md), tested over 18 quarters ([`scripts/31_holdout.py`](scripts/31_holdout.py)).
-7. **Three earlier tests of high-pollution risk** with plans fixed in advance, archived NOAA weather forecasts, tuned boosting models and four neural baselines.
-8. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
-9. **Automated leakage checks** for cleaning, features, outcomes, splits and calibration. Each must also catch a planted leak ([`scripts/35_leakage_checks.py`](scripts/35_leakage_checks.py)).
-10. **Checks against CPCB's own published AQI**, and a replay with late and missing readings.
+1. **Season-anchored correction** for models that have not seen the coming season, with [tests planned before scoring](PROTOCOL.md) ([`scripts/46_season_anchor.py`](scripts/46_season_anchor.py)).
+2. **Leakage audit** that measures the effect of each shortcut.
+3. **Real forecasting task.** Models train on 2015–2018 and are tested on July 2019 to June 2020. The test year includes the COVID-19 lockdown and 32 stations with no training data.
+4. **Prediction ranges with a margin per AQI category**, updated online using only outcomes that have already arrived, and compared with two published methods under the same delay ([`aqi/conformal.py`](aqi/conformal.py)).
+5. **A test of model ageing.** A LightGBM model trained on 2015–2018 is run unchanged on July to December 2026 and compared with models trained on recent data, with station weather and an upwind-neighbour input added ([`aqi/recent.py`](aqi/recent.py)).
+6. **A final test of a frozen procedure on the published AQI**, with [hypotheses published before training](PROTOCOL.md), and a controlled experiment on how much training data must cover ([`scripts/39_published_models.py`](scripts/39_published_models.py)).
+7. **Earlier holdout, 2020–2024.** Two hypotheses, fixed and [published before the data were built](PROTOCOL.md), tested over 18 quarters ([`scripts/31_holdout.py`](scripts/31_holdout.py)).
+8. **Three earlier tests of high-pollution risk** with plans fixed in advance, archived NOAA weather forecasts, tuned boosting models and four neural baselines.
+9. **Alerts with a set detection rate** for Very Poor air (AQI above 300).
+10. **Automated leakage checks** for cleaning, features, outcomes, splits and calibration. Each must also catch a planted leak ([`scripts/35_leakage_checks.py`](scripts/35_leakage_checks.py)).
+11. **Checks against CPCB's own published AQI**, and a replay with late and missing readings.
 
 ## Quick start
 

@@ -51,8 +51,8 @@ def coverage(days, train, half=15):
     """Share of the dates within `half` days of each day of the year that fall in the training window [start, end)."""
     seen = np.zeros(366, bool)
     span = np.arange(np.datetime64(train[0], "D"), np.datetime64(train[1], "D"))
-    seen[pd.DatetimeIndex(span).dayofyear - 1] = True
-    around = (pd.DatetimeIndex(days).dayofyear.to_numpy()[:, None] - 1 + np.arange(-half, half + 1)) % 365
+    seen[pd.DatetimeIndex(span).day_of_year - 1] = True
+    around = (pd.DatetimeIndex(days).day_of_year.to_numpy()[:, None] - 1 + np.arange(-half, half + 1)) % 365
     return seen[around].mean(1)
 
 

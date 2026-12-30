@@ -128,7 +128,8 @@ def winter(h):
         a = anchored(z, t, g, A, w, STRENGTH[h])
         P[m, "own"], P[m, "anchored"], P[m, "weekly"] = S.sig(z[te]), S.sig(a[te]), S.weekly(z, e, t, part, h)[te]
         P[m, "anchored, weekly"] = S.weekly(np.where(te, a, z), e, t, part, h)[te]
-        P[f"2015-18|{s}", "own"] = S.sig(d[f"Risk model 2015-18|{s}"].to_numpy(float)[te])
+        if f"Risk model 2015-18|{s}" in d:
+            P[f"2015-18|{s}", "own"] = S.sig(d[f"Risk model 2015-18|{s}"].to_numpy(float)[te])
     P, meta = pd.DataFrame(P), d.loc[te, ["Datetime", "City"]].reset_index(drop=True)
     C = "Classifier"
     R, D, _ = compare(e[te], meta, P, [((C, "anchored"), (C, "own")), ((C, "anchored"), (C, "weekly")), ((C, "anchored, weekly"), (C, "weekly")), ((C, "anchored"), ("2015-18", "own"))])

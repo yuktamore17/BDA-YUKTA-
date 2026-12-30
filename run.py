@@ -37,14 +37,14 @@ HOLDOUT = ["30_fetch_cpcb.py", "24_aqi_checks.py", "31_holdout.py", "31_holdout.
            *[f"23_winter_test.py --horizon {h} --more-seeds" for h in (24, 72)],
            *[f"32_tail_losses.py --period {p}" for p in (2019, 2026)],
            "33_replay.py", "34_published_truth.py", "35_leakage_checks.py", "36_holdout_figures.py",
-           "22_severe_figures.py", "37_site_warnings.py", "13_build_live_site.py"]
+           "22_severe_figures.py", "37_site_warnings.py"]
 PUBLISHED = ["38_published_table.py",
              *[f"39_published_models.py --job {j}" for j in ("main", "windows", "horizons", "regions", "final")],
              *[f"40_published_score.py --part {p}" for p in ("main", "maps", "windows", "horizons", "regions", "warnings", "final")],
              "41_interval_checks.py", *[f"42_data_checks.py --part {p}" for p in ("archive", "definition", "radius")],
              "43_reproducibility.py", "44_article_figures.py",
              *[f"46_season_anchor.py --part dev --horizon {h}" for h in (6, 24, 72)], "46_season_anchor.py --part windows",
-             *[f"46_season_anchor.py --part winter --horizon {h}" for h in (24, 72)], "46_season_anchor.py --part final", "46_season_anchor.py --part summary"]
+             *[f"46_season_anchor.py --part winter --horizon {h}" for h in (24, 72)], "46_season_anchor.py --part final", "46_season_anchor.py --part summary", "47_anchor_figures.py", "13_build_live_site.py"]
 STAGES = {
     "core": ("Features, leakage audit, forecasts, ranges and alerts on 2015-2020 data", CORE),
     "recent": ("Download 2025-2026 readings and weather; does the old model still work?", RECENT),

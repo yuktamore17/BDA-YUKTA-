@@ -3,6 +3,7 @@ import importlib
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.dates  # noqa: F401
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd

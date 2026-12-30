@@ -85,5 +85,6 @@ _pct = lambda c: [round(100 * v, 1) for v in _w[c]]
 json.dump({"week": _w["week"].str[:10].tolist(), "observed": _pct("observed"), "models": [
     {"name": "Trained Feb–Jul 2025", "note": "It ranked hours well but had seen only a few winter days, so its chances were far too low.", "risk": _pct("Risk model 2025, own"), "brier": _r[300, "+ weather forecasts", "own probability"]},
     {"name": "Hybrid, corrected weekly", "note": "Its chances were corrected every week with results that had already arrived.", "risk": _pct("Hybrid, weekly map"), "brier": _r[300, "Current hybrid forecast", "rolling map"]},
+    {"name": "Feb–Jul 2025, season-corrected", "note": "The Feb–Jul 2025 model again, raised by how often the same weeks were above 300 a year earlier. No retraining.", "risk": [round(100 * v, 1) for v in pd.read_csv("results/anchor_winter_weekly.csv")["anchored"]], "brier": pd.read_csv("results/anchor_winter_h24.csv").set_index(["model", "map"]).loc[("Classifier", "anchored"), "brier"]},
     {"name": "Trained 2015–2018", "note": "Seven years old, but it had seen four winters. It needed no correction.", "risk": _pct("Risk model 2015-18, own"), "brier": _r[300, "Risk model 2015-18", "own probability"]}]},
     open("docs/data/winter.json", "w"), separators=(",", ":"), ensure_ascii=False)

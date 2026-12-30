@@ -6,6 +6,8 @@
 - Weekly recalibration is no longer recommended for models trained on full years: the final test showed no gain.
 - Sensor cleaning uses only information available at the time. All affected 2025–2026 models were trained again.
 - New experiments on training windows, 6 and 72 hours ahead, regions left out, and warning settings.
+- New season-anchored correction for models that have not seen the season: confirmed in two of three planned tests.
+- New figures: calendar of the seasonal blind spot, and the correction with its tests.
 - Shorter article, with a separate supplement.
 - `run.py` runs the study in stages. Results and reproduction steps have their own pages.
 
