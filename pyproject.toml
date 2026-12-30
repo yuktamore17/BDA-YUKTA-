@@ -1,7 +1,7 @@
 [project]
 name = "bda-yukta-aqi"
-version = "1.0.0"
-description = "Leak-free multi-horizon AQI forecasting for India with a regime gate and adaptive intervals"
+version = "2.0.0"
+description = "Leakage-aware AQI forecasting and high-pollution risk for Indian monitoring stations"
 requires-python = ">=3.11"
 dependencies = ["aiohttp", "dask", "xgboost-cpu", "catboost", "eccodes", "keras>=3", "lightgbm>=4", "matplotlib", "numpy", "pandas>=2.2",
                 "pyarrow", "python-docx", "scikit-learn", "tensorflow>=2.17"]
@@ -12,3 +12,6 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["aqi"]
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
