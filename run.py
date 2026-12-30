@@ -42,7 +42,9 @@ PUBLISHED = ["38_published_table.py",
              *[f"39_published_models.py --job {j}" for j in ("main", "windows", "horizons", "regions", "final")],
              *[f"40_published_score.py --part {p}" for p in ("main", "maps", "windows", "horizons", "regions", "warnings", "final")],
              "41_interval_checks.py", *[f"42_data_checks.py --part {p}" for p in ("archive", "definition", "radius")],
-             "43_reproducibility.py", "44_article_figures.py"]
+             "43_reproducibility.py", "44_article_figures.py",
+             *[f"46_season_anchor.py --part dev --horizon {h}" for h in (6, 24, 72)], "46_season_anchor.py --part windows",
+             *[f"46_season_anchor.py --part winter --horizon {h}" for h in (24, 72)], "46_season_anchor.py --part final", "46_season_anchor.py --part summary"]
 STAGES = {
     "core": ("Features, leakage audit, forecasts, ranges and alerts on 2015-2020 data", CORE),
     "recent": ("Download 2025-2026 readings and weather; does the old model still work?", RECENT),

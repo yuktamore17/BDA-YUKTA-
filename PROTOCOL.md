@@ -120,3 +120,21 @@ Each is confirmed only if the difference is negative and its 95% interval exclud
 **Warnings.** Thresholds are chosen on the previous four quarters of the development period only. Reported: detected hours and episodes, precision, false alarms per station and week, and the effect of asking for two forecasts in a row.
 
 **Result of the final test, 29 December 2026** (`results/pub_final_differences.csv`). 1,466,433 forecasts at 585 stations; 1.03% of hours above 300. Hypothesis 1 is confirmed (−0.0005, 95% interval −0.0014 to −0.0001, adjusted p 0.003), hypothesis 2 is confirmed (−0.0006, −0.0013 to −0.0002, adjusted p 0.003), and hypothesis 3 is not (0.0000, −0.0001 to 0.0003, p 0.78). In the first part of the test (all stations, to 18 February 2025) the difference for hypothesis 1 has the same sign but its interval includes zero. The paper therefore no longer recommends weekly recalibration for a model that is trained on whole years and on the published AQI.
+
+## Season-anchored correction
+
+Written on 30 December 2026 and pushed before the correction was applied to any forecast from 2025 or 2026.
+
+**Method** (`aqi/anchor.py`). A model trained on a few months states risks that fit the event rate of those months. We shift its log-odds by *s* (1 − *c*) max(0, logit *r*<sub>season</sub> − logit *r*<sub>train</sub>). *r*<sub>train</sub> is the share of hours above 300 in the region during the training window, *r*<sub>season</sub> the share in the same region within 15 days of the same date one year (364 days) earlier, and *c* the share of those dates of the year that the training window covers. Nothing is retrained, and no outcome of the current season is used.
+
+**What was chosen on the development period, July 2020 to December 2024.** The strength *s* (0.3 at 24 h, 0.2 at 6 h, 0.6 at 72 h), regions rather than states or the whole country, 15 days, the upward-only rule and the factor for coverage. The full correction (*s* = 1, both directions) was tried first and was worse than none. At 24 h the pooled optimum was 0.5, which rests on autumn 2020; 0.3 is the best value without that quarter.
+
+**Planned tests.** All compare the corrected with the uncorrected probability of the same model, on the Brier score:
+
+1. Winter test, 24 h: the classifier trained February to July 2025, forecasts from October 2025 to March 2026, computed AQI above 300.
+2. The same at 72 h.
+3. Final test, 24 h: the classifier trained on the latest six months, all sealed station-hours of 2025–2026, published AQI above 300.
+
+Each is confirmed only if the difference is negative and its 95% interval excludes zero after Holm's correction over the three; 1,000 resamples of weeks and cities together. Seeds are averaged. Secondary, not part of the claim: the comparison with the weekly map, the correction followed by the weekly map, and the comparison with models trained on whole years.
+
+**What was known.** The uncorrected forecasts of all three tests have been scored before. In the winter test we knew that this model states too little risk, and that a correction with the *true* winter rate, which no forecaster has, helps at 24 h. In the final test high hours are rare (1%), so any gain must be small.
